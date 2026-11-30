@@ -10,6 +10,7 @@ h1,h2,h3,p{margin:0}button{border:0}a{color:inherit}img{display:block;max-width:
 [hidden]{display:none!important}
 .masthead{background:var(--pine);color:#fff9e8;border-bottom:4px solid #183729}
 @media (min-width:631px) and (max-width:710px){.mast-inner .picker-trigger span{display:none}}
+@media (max-width:445px){.mast-inner .picker-trigger span{display:none}}
 .mast-inner{width:min(1380px,100%);margin:auto;min-height:75px;padding:10px clamp(16px,4.1vw,65px);display:flex;align-items:center;gap:clamp(16px,3vw,50px)}
 .brand{display:inline-flex;align-items:center;gap:10px;font:clamp(25px,2.6vw,36px)/1 var(--display);letter-spacing:-.065em;text-decoration:none}
 .brand img{width:38px;height:38px;transform:rotate(-5deg)}
@@ -198,5 +199,5 @@ h2{margin-top:7px;font-size:clamp(29px,4.3vw,44px);line-height:1.16;letter-spaci
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.show-layer .arch{animation:none;opacity:.72}}
 @media(min-width:631px) and (max-width:1023px){.mast-inner{gap:9px;padding-inline:14px}#game-nav a{padding-inline:10px}.tools{gap:6px}.brand{gap:5px;font-size:27px}.album-button{padding-inline:10px}.star-word{display:none}}
 @media(min-width:631px) and (max-width:850px){.album-long{display:none}.album-short{display:inline}#game-nav a{padding-inline:7px;gap:4px}}
-@media(min-width:631px) and (max-width:760px){.album-short,.album-button .find-count{display:none}.album-button{width:44px;padding-inline:0}#game-nav{gap:2px}.mast-inner{padding-inline:10px;gap:6px}}
+@media(min-width:631px) and (max-width:800px){.album-short,.album-button .find-count{display:none}.album-button{width:44px;padding-inline:0}#game-nav{gap:2px}.mast-inner{padding-inline:10px;gap:6px}}
 @media(max-width:630px){#star-total{min-height:42px;padding-inline:9px}.star-word{display:none}#star-panel{right:0;max-height:calc(100dvh - 70px);overflow:auto}.result-sum .round-reward{font-size:.77rem}}

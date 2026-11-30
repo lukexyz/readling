@@ -546,6 +546,16 @@ dialog .actions{margin-top:12px}
   .kit-copy>span{font-size:13px}.letter-rack{padding-left:6px}.shelf{gap:5px}.shelf-toggle{font-size:12px}.key{font-size:18px}
   .album-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+@media(max-width:960px){
+  #masthead .picker-trigger{position:relative}
+  #masthead .picker-caret{position:absolute;left:25px;bottom:3px;width:13px;height:13px;background:#fcfaf2;opacity:1}
+}
+@media(min-width:791px) and (max-width:850px){
+  .mast-row{column-gap:12px}
+  .mast-row .tab{padding-inline:9px}
+  .mast-row :is(.parents-link span,.star-label,.mast-rule){display:none}
+  .mast-row .parents-link{min-width:44px;min-height:44px}
+}
 @media(max-width:790px){
   .wrap{width:calc(100% - 38px)}.mast-row{min-height:69px;gap:14px}.brand{font-size:29px;gap:8px}.brand img{width:36px;height:36px}
   .tab{padding:9px 10px}.parents-link span,.star-label,.mast-rule{display:none}.parents-link{min-width:40px;min-height:42px}
@@ -555,6 +565,8 @@ dialog .actions{margin-top:12px}
   .lesson-grid{gap:12px}.activity{padding:23px 19px}
 }
 @media(min-width:591px) and (max-width:960px){
+  .mast-row:has(.practice-hourglass:not([hidden])){column-gap:8px}
+  .mast-row:has(.practice-hourglass:not([hidden])) .picker-trigger{gap:5px}
   .mast-row:has(.practice-hourglass:not([hidden])) :is(.parents-link span,.star-label,.mast-rule){display:none}
   .mast-row:has(.practice-hourglass:not([hidden])) .parents-link{min-width:44px;min-height:44px}
   .mast-row:has(.practice-hourglass:not([hidden])) .tab{white-space:nowrap}
@@ -562,7 +574,7 @@ dialog .actions{margin-top:12px}
 @media(min-width:591px) and (max-width:710px){
   .mast-row:has(.practice-hourglass:not([hidden])){gap:8px}
   .mast-row:has(.practice-hourglass:not([hidden])) .tab{padding-inline:5px}
-  .mast-row:has(.practice-hourglass:not([hidden])) .brand span{display:none}
+  .mast-row .brand span{display:none}
   .practice-hourglass{width:66px}
 }
 @media(max-width:590px){
@@ -719,8 +731,8 @@ dialog .actions{margin-top:12px}
   .mast-end{gap:2px}
 }
 @media(max-width:440px) and (max-height:740px){
-  .mast-row{width:calc(100% - 12px);gap:3px}
-  .tab{padding-inline:5px;white-space:nowrap}
+  .mast-row{width:calc(100% - 12px);gap:2px}
+  .tab{padding-inline:3px;white-space:nowrap}
   .tab .icon{display:none}
   .mast-row:has(.practice-hourglass:not([hidden])){gap:2px}
   .mast-row:has(.practice-hourglass:not([hidden])) .tabs{gap:0}
@@ -729,10 +741,14 @@ dialog .actions{margin-top:12px}
   .mast-row:has(.practice-hourglass:not([hidden])) .badge-menu>summary{gap:2px;padding-inline:2px}
 }
 @media(max-width:350px) and (max-height:740px){
+  #masthead .picker-trigger{min-width:32px}
+  #masthead .picker-caret{left:21px;bottom:7px}
+  .mast-row .tabs{gap:0}
   .brand img{width:26px;height:26px}
-  .tab{padding-inline:3px}
-  .mast-row:has(.practice-hourglass:not([hidden])) .tab{font-size:12px;padding-inline:2px}
-  .mast-row:has(.practice-hourglass:not([hidden])) .tab[data-act="album"] span{width:min-content;white-space:normal;line-height:1.08}
+  .tab{padding-inline:2px}
+  .mast-row:has(.practice-hourglass:not([hidden])) .tab{width:34px;padding-inline:0}
+  .mast-row:has(.practice-hourglass:not([hidden])) .tab .icon{display:inline-block}
+  .mast-row:has(.practice-hourglass:not([hidden])) .tab span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .badge-menu>summary{gap:2px;padding-inline:2px}
   .badge-caret{display:none}
 }

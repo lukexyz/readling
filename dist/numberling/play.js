@@ -1,0 +1,494 @@
+import { GAMES, NAMES, RANGES, STORE_KEY, answerChoices, blankAlbum, readAlbum, importNumberAlbum, newRound, changeCups, moveCup, checkAnswer, keepFind, meadowProgress, skillKey, trackNumbers, trackPath, promptFor } from './numbers.js';
+import { activity, albumPage, header } from './views.js';
+import { hopMs, hopTravel } from './rabbit-motion.js';
+import { createGamePicker } from './game-picker.js';
+
+const main = document.querySelector('#game');
+const book = document.querySelector('#album');
+const pocket = document.querySelector('#star-pocket');
+const live = document.querySelector('#announcement');
+document.getElementById('game-picker-mount').replaceWith(createGamePicker('numberling',
+  () => go('picnic', {push: true, speak: true, focus: true})));
+const VOICE_REVISION = 'amelia-1';
+const player = new Audio();
+player.preload = 'none';
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let album;
+try { album = readAlbum(JSON.parse(localStorage.getItem(STORE_KEY))); } catch { album = blankAlbum(); }
+const sessions = new Map();
+const pending = new Set();
+let game, round, pageNumber = 0, moving = false, voiceId = 0, headerKey = '', context;
+let finishVoice, sequence = 0;
+
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(album)); }
+  catch { announce('This visit is playable, but the browser could not save the album.'); }
+}
+function announce(line) { live.textContent = line; }
+function later(callback, delay) {
+  const id = setTimeout(() => { pending.delete(id); callback(); }, delay);
+  pending.add(id);
+  return id;
+}
+function stopTimers() {
+  sequence++;
+  for (const id of pending) clearTimeout(id);
+  pending.clear();
+  moving = false;
+  if (round) round.illustrating = false;
+  if (round?.peeking) { round.peeking = false; round.note = ''; }
+}
+function hush() {
+  voiceId++;
+  const interrupted = finishVoice;
+  finishVoice = null;
+  player.onended = null;
+  player.onerror = null;
+  player.pause();
+  window.speechSynthesis?.cancel();
+  interrupted?.();
+}
+function say(line, clip, force = false, onEnd) {
+  hush();
+  if (!force && !album.sound) { onEnd?.(); return; }
+  const id = voiceId;
+  let fallbackStarted = false, settled = false;
+  function finish() {
+    if (settled) return;
+    settled = true;
+    if (id === voiceId) { finishVoice = null; player.onended = null; player.onerror = null; }
+    onEnd?.();
+  }
+  finishVoice = finish;
+  function fallback() {
+    if (voiceId !== id || settled || fallbackStarted) return;
+    fallbackStarted = true;
+    if (!window.speechSynthesis || !('SpeechSynthesisUtterance' in window)) { finish(); return; }
+    const speech = new SpeechSynthesisUtterance(line);
+    speech.lang = 'en-GB'; speech.rate = .88;
+    speech.onend = finish; speech.onerror = finish;
+    window.speechSynthesis.speak(speech);
+  }
+  if (!clip) return fallback();
+  player.src = './voice/' + clip + '.mp3?v=' + VOICE_REVISION;
+  player.onended = finish;
+  player.onerror = fallback;
+  player.play().catch(fallback);
+}
+// Keep the animal highlighted until its number has finished speaking. Navigation cancels
+// the sequence, and a missing or stalled recording still lets the child finish the game.
+function countBeat(n, minMs, next) {
+  if (!album.sound) { later(next, minMs); return; }
+  const started = performance.now(), current = sequence;
+  let finished = false;
+  const deadline = later(advance, 4500);
+  function advance() {
+    if (finished || current !== sequence) return;
+    finished = true;
+    clearTimeout(deadline); pending.delete(deadline);
+    later(next, Math.max(120, minMs - (performance.now() - started)));
+  }
+  say(NAMES[n], 'number-' + n, false, advance);
+}
+function ask(force = false) {
+  const p = promptFor(game, round.task, round);
+  say(p.line, p.clip, force);
+}
+function chimes() {
+  if (!album.sound) return;
+  const AudioCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtor) return;
+  try {
+    context ??= new AudioCtor();
+    context.resume().catch(() => {});
+    [523.25, 659.25, 783.99].forEach((frequency, i) => {
+      const time = context.currentTime + i * .11;
+      const osc = context.createOscillator(), gain = context.createGain();
+      osc.type = 'sine'; osc.frequency.value = frequency;
+      gain.gain.setValueAtTime(.001, time);
+      gain.gain.exponentialRampToValueAtTime(.1, time + .025);
+      gain.gain.exponentialRampToValueAtTime(.001, time + .35);
+      osc.connect(gain).connect(context.destination); osc.start(time); osc.stop(time + .38);
+      osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+    });
+  } catch { /* The visible show works on soundless devices too. */ }
+}
+function show() {
+  const layer = document.querySelector('#show-layer');
+  if (!layer) return;
+  const positions = [[19,40],[66,31],[33,20],[78,48],[53,14],[25,66],[70,62],[44,30]];
+  layer.replaceChildren();
+  if (album.celebration === 'rainbow') {
+    const arch = document.createElement('i');
+    arch.className = 'arch'; layer.append(arch);
+  } else if (album.celebration === 'chimes') chimes();
+  if (!reduced.matches) positions.forEach(([x,y], i) => {
+    const star = document.createElement('i');
+    star.className = 'spark';
+    star.style.cssText = `--x:${x}%;--y:${y}%;--i:${i}`;
+    layer.append(star);
+  });
+  const children = [...layer.children];
+  later(() => children.forEach(child => child.remove()), 2300);
+}
+function updateHeader() {
+  const progress = meadowProgress(album);
+  const key = [game, album.sound, Object.keys(album.finds).length, progress.stars, ...Object.values(album.plays)].join('/');
+  if (key !== headerKey) { header(game, album, progress); headerKey = key; }
+}
+function paint(focusId) {
+  const previous = document.activeElement;
+  const focus = focusId || (main.contains(previous) ? previous.id : '');
+  main.innerHTML = activity(round, album, moving);
+  updateHeader();
+  if (focus) document.getElementById(focus)?.focus({preventScroll: true});
+}
+function go(id, { fresh = false, number, releasedFrom, speak = false, push = false, focus = false } = {}) {
+  if (!Object.hasOwn(GAMES, id)) id = 'picnic';
+  hush(); stopTimers();
+  const key = album.range + '/' + id;
+  const old = sessions.get(key);
+  round = fresh || !old ? newRound(id, album, {number, releasedFrom, previous: old && skillKey(id, old.task)}) : old;
+  sessions.set(key, round); game = id;
+  if (push && location.hash !== '#' + id) history.pushState(null, '', '#' + id);
+  document.title = 'Numberling · ' + GAMES[game].title;
+  paint(focus ? 'title' : '');
+  announce(promptFor(game, round.task, round).line);
+  if (speak && !round.done) ask();
+}
+function note(line, clip) {
+  round.note = line;
+  const bubble = document.querySelector('#field-note');
+  if (bubble) { bubble.hidden = !line; bubble.textContent = line; }
+  announce(line);
+  if (clip) say(line, clip);
+}
+function place(side, change, focusId) {
+  if (!changeCups(round, side, change)) return;
+  stopTimers(); hush();
+  const total = round.left + round.right;
+  const counted = `${total} ${total === 1 ? 'cup' : 'cups'} on the blanket.`;
+  const isStory = round.task.start !== undefined;
+  round.note = isStory ? counted : '';
+  paint(focusId); announce(counted);
+  if (isStory) say(NAMES[total], 'number-' + total);
+}
+
+function hopBetween(rabbit, from, to) {
+  rabbit.getAnimations().forEach(a => a.cancel());
+  rabbit.classList.remove('jumping');
+  rabbit.style.setProperty('--pos', to);
+  if (from === to || reduced.matches) return;
+  void rabbit.offsetWidth;
+  rabbit.style.setProperty('--hop-time', hopMs + 'ms');
+  rabbit.classList.add('jumping');
+  const left = index => ((index + .5) * 100 / 6) + '%';
+  const travel = rabbit.animate(hopTravel.map(([offset, fraction]) => ({
+    left: left(from + fraction * (to - from)), offset
+  })), {duration:hopMs});
+  travel.onfinish = () => rabbit.classList.remove('jumping');
+}
+function playHops(positions, finish) {
+  moving = true;
+  paint();
+  const rabbit = document.querySelector('.track-rabbit');
+  const first = trackNumbers(round.task.start,round.task.n,round.range)[0];
+  let previous = round.task.start;
+  function step(i) {
+    if (i >= positions.length) { moving = false; finish(); return; }
+    const n = positions[i];
+    hopBetween(rabbit, previous - first, n - first);
+    const pace = previous === n || reduced.matches ? 230 : hopMs + 70;
+    previous = n;
+    const count = round.task.countHops ? Math.abs(n - round.task.start) : n;
+    announce('Stone ' + n);
+    countBeat(count, pace, () => step(i + 1));
+  }
+  // Let the initial position reach the screen before moving the first step.
+  later(() => step(0), 80);
+}
+function hint() {
+  if (round.done || moving) return;
+  hush(); stopTimers();
+  round.helped = true;
+  if (game === 'lanterns' && !round.before) {
+    round.peeking = true;
+    const hidden = round.task.n - round.task.visible;
+    round.note = hidden === 1 ? 'One is under the leaf.' : NAMES[hidden][0].toUpperCase() + NAMES[hidden].slice(1) + ' are under the leaf.';
+    paint();
+    say(NAMES[hidden], 'number-' + hidden);
+    announce(round.note);
+    if (round.range === 5) later(() => { round.peeking = false; round.note = ''; paint(); }, 2100);
+  } else if (game === 'stones') {
+    const path = trackPath(round.task.start, round.task.n);
+    round.walked = path.length ? round.walked % path.length + 1 : 0;
+    const stone = path[round.walked - 1] ?? round.task.start;
+    round.note = path.length ? `Hop ${round.walked}. Rabbit is on ${NAMES[stone]}.` : 'Zero hops. Rabbit stays on her stone.';
+    paint('hint'); announce(round.note);
+    const first = trackNumbers(round.task.start,round.task.n,round.range)[0];
+    const from = path[round.walked - 2] ?? round.task.start;
+    hopBetween(document.querySelector('.track-rabbit'), from - first, stone - first);
+    const count = round.task.countHops ? round.walked : stone;
+    say(NAMES[count], 'number-' + count);
+  } else {
+    const selector = game === 'picnic' ? '.rabbit[data-count]' : '.glass-lantern .firefly';
+    round.note = game === 'lanterns' ? 'Count the fireflies with me.' :
+      main.querySelector(selector) ? 'One cup for each rabbit.' : 'No rabbits need a cup.';
+    paint();
+    const actors = [...main.querySelectorAll(selector)];
+    if (!actors.length) { say('Zero', 'number-0'); announce(round.note); return; }
+    function countOne(i) {
+      actors.forEach(el => el.classList.remove('counting'));
+      if (i === actors.length) return;
+      actors[i].dataset.label = String(i + 1); actors[i].classList.add('counting');
+      announce(NAMES[i + 1]);
+      countBeat(i + 1, album.sound ? 640 : 530, () => countOne(i + 1));
+    }
+    countOne(0);
+  }
+}
+function submit() {
+  if (round.before || round.done || moving || (game !== 'picnic' && round.guess === null)) return;
+  stopTimers(); hush();
+  if (!checkAnswer(round)) {
+    round.helped = true;
+    if (game === 'picnic') {
+      const difference = round.task.n - round.left - round.right;
+      if (difference > 0) note(difference === 1 ? 'One rabbit still needs a cup.' : difference + ' rabbits still need cups.', 'missing-cups');
+      else note('There are extra cups. Tap a cup to put it back.', 'extra-cups');
+    } else if (game === 'lanterns') {
+      round.peeking = false;
+      round.note = `${round.task.visible} in the lantern. How many more make ${round.task.n}?`;
+      paint(); note(round.note, 'try-lanterns');
+    } else note('Start on ' + round.task.start + '. Tap Hop with me to try each step.', 'try-stones');
+    return;
+  }
+  round.find = keepFind(album, round);
+  round.note = ''; save();
+  const finish = () => {
+    paint(); show();
+    const {stars, badge, level} = round.reward;
+    const milestone = badge ? ' You earned the ' + badge.name + ' badge!' : level ? ' You reached Level ' + level + '!' : '';
+    announce(`A way to make ${NAMES[round.task.n]} is in your album. You earned ${stars} ${stars === 1 ? 'star' : 'stars'}.${milestone}`);
+    if (document.activeElement === document.body) main.querySelector('[data-act=next]')?.focus({preventScroll:true});
+  };
+  if (game === 'stones') {
+    const path = trackPath(round.task.start, round.task.n);
+    playHops(path.length ? path : [round.task.n], finish);
+  } else {
+    finish();
+    if (game === 'picnic' && round.task.start !== undefined) ask();
+    else if (album.celebration !== 'chimes') say('You found a way!', 'saved');
+  }
+}
+
+function illustrate() {
+  round.illustrating = !reduced.matches;
+  const focus = game === 'picnic' ? 'cup-source' : 'guess-' + answerChoices(round)[0];
+  paint(focus);
+  if (round.illustrating) later(() => { round.illustrating = false; paint(); }, 1500);
+}
+function downloadAlbum() {
+  const blob = new Blob([JSON.stringify({game:'numberling', album})], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url; link.download = 'numberling-album.json';
+  book.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+async function loadAlbumFile(file) {
+  if (!file) return;
+  let imported;
+  try {
+    if (file.size > 256 * 1024) throw new Error();
+    imported = importNumberAlbum(album, JSON.parse(await file.text()));
+    localStorage.setItem(STORE_KEY, JSON.stringify(imported));
+  } catch {
+    document.getElementById('album-file-status').textContent = 'Could not open this copy. Choose a Numberling album saved as a JSON file and check that this browser can save progress.';
+    return;
+  }
+  album = imported;
+  sessions.clear();
+  go(game);
+  openBook(Math.min(pageNumber, album.range));
+  document.getElementById('move-album').open = true;
+  document.getElementById('album-file-status').textContent = 'Your album is here.';
+}
+function openBook(n) {
+  hush(); stopTimers();
+  paint();
+  pageNumber = n;
+  book.innerHTML = albumPage(album, n);
+  if (!book.open) book.showModal();
+  else document.getElementById('page-' + n)?.focus({preventScroll:true});
+}
+function routeFromAddress() {
+  const name = location.hash.slice(1);
+  const id = Object.hasOwn(GAMES, name) ? name : 'picnic';
+  if (game !== id) { if (book.open) book.close(); go(id); }
+}
+let ignoreDragClick = false;
+function closePocketOutside(event) {
+  if (pocket.open && !pocket.contains(event.target)) pocket.open = false;
+}
+document.addEventListener('focusin', closePocketOutside);
+document.addEventListener('click', closePocketOutside);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && pocket.open) {
+    pocket.open = false; pocket.querySelector('summary').focus();
+  }
+});
+document.addEventListener('change', event => {
+  if (event.target.id === 'album-file') { loadAlbumFile(event.target.files[0]); return; }
+  if (event.target.id !== 'range') return;
+  const range = Number(event.target.value);
+  if (!RANGES.includes(range) || album.range === range) return;
+  album.range = range; save();
+  go(game, {speak:true});
+  document.getElementById('range')?.focus({preventScroll:true});
+});
+document.addEventListener('click', event => {
+  const gameLink = event.target.closest('[data-game]');
+  if (gameLink && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault(); go(gameLink.dataset.game, {push:true, speak:true, focus:true}); return;
+  }
+  const b = event.target.closest('button');
+  if (!b || b.disabled) return;
+  if (b.id === 'open-album') { openBook(round.task.n); return; }
+  if (b.id === 'sound') {
+    album.sound = !album.sound; save(); updateHeader();
+    if (album.sound) ask(); else hush();
+    return;
+  }
+  const act = b.dataset.act;
+  if (act === 'save-album-file') { downloadAlbum(); return; }
+  if (act === 'open-album-file') { document.getElementById('album-file').click(); return; }
+  if (act === 'close-album') { book.close(); return; }
+  if (act === 'page') { openBook(Number(b.dataset.value)); return; }
+  if (act === 'play-number') {
+    const number = Number(b.dataset.value);
+    if (number > album.range) { album.range = RANGES.find(limit => limit >= number); save(); }
+    book.close(); go('picnic', {fresh:true, number, push:true, speak:true, focus:true}); return;
+  }
+  if (act === 'book-celebration' && ['rainbow','chimes'].includes(b.dataset.pick)) {
+    album.celebration = b.dataset.pick; save();
+    book.querySelectorAll('[data-act=book-celebration]').forEach(choice => choice.setAttribute('aria-pressed', String(choice === b)));
+    if (album.celebration === 'chimes') chimes();
+    return;
+  }
+  if (book.open) return;
+  if (act === 'hear') { ask(true); return; }
+  if (act === 'hint' || act === 'peek') { hint(); return; }
+  if (moving) return;
+  if (act === 'next') {
+    go(game, {fresh:true, releasedFrom:round.task.release ? round.task : undefined, speak:true, focus:true});
+    if (round.released) illustrate();
+    return;
+  }
+  if (act === 'begin' && round.before) {
+    stopTimers(); round.before = false; round.note = '';
+    illustrate(); announce(promptFor(game,round.task,round).line); ask(); return;
+  }
+  if (act === 'celebration' && ['rainbow', 'chimes'].includes(b.dataset.pick)) {
+    album.celebration = b.dataset.pick; save(); hush(); paint(); show(); return;
+  }
+  if (act === 'encore') {
+    hush();
+    if (game === 'stones') {
+      playHops(trackPath(round.task.start, round.task.n), () => { paint(); show(); });
+    } else show();
+    return;
+  }
+  if (round.done) return;
+  if (ignoreDragClick && ['mat','place','return-cup'].includes(act)) return;
+  if (act === 'place') { place(round.left <= round.right ? 'left' : 'right', 1); return; }
+  if (act === 'take-away') { place(round.left >= round.right ? 'left' : 'right', -1); return; }
+  if (act === 'mat') { place(b.dataset.side, 1); return; }
+  if (act === 'return-cup') { place(b.dataset.side, -1, event.detail === 0 ? 'mat-' + b.dataset.side : ''); return; }
+  if (act === 'guess') {
+    round.guess = Number(b.dataset.value);
+    round.note = ''; round.peeking = false; stopTimers(); hush();
+    paint(); announce('You chose ' + NAMES[round.guess] + '.'); return;
+  }
+  if (act === 'submit') submit();
+});
+book.addEventListener('click', e => { if (e.target === book) {
+  const r = book.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) book.close();
+}});
+window.addEventListener('hashchange', routeFromAddress);
+window.addEventListener('popstate', routeFromAddress);
+window.addEventListener('storage', event => {
+  if (event.key !== STORE_KEY) return;
+  try {
+    const previousRange = album.range;
+    album = readAlbum(JSON.parse(event.newValue));
+    if (previousRange !== album.range) go(game);
+    updateHeader(); if (book.open) openBook(pageNumber);
+  }
+  catch { /* A malformed save in another tab can be ignored. */ }
+});
+
+// The tray is a regular button for taps and keyboards. A dragged cup can land on either mat.
+let drag = null;
+main.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  ignoreDragClick = false;
+  const source = event.target.closest('.cup-source[data-act="place"]:not(:disabled), .cup-token:not(:disabled)');
+  if (!source) return;
+  drag = {id:event.pointerId, x:event.clientX, y:event.clientY, from:source.dataset.side, ghost:null};
+  source.setPointerCapture(event.pointerId);
+});
+main.addEventListener('pointermove', event => {
+  if (!drag || event.pointerId !== drag.id) return;
+  if (!drag.ghost && Math.hypot(event.clientX-drag.x, event.clientY-drag.y) < 9) return;
+  if (!drag.ghost) {
+    const img = new Image(); img.src = './art/cup.webp'; img.alt = ''; img.className = 'cup-drag';
+    document.body.append(img); drag.ghost = img;
+  }
+  drag.ghost.style.left = event.clientX + 'px'; drag.ghost.style.top = event.clientY + 'px';
+  main.querySelector('[data-over]')?.removeAttribute('data-over');
+  document.elementFromPoint(event.clientX, event.clientY)?.closest('.mat')?.setAttribute('data-over','');
+});
+function endDrag(event) {
+  if (!drag || drag.id !== event.pointerId) return;
+  const {ghost, from} = drag; drag = null;
+  main.querySelector('[data-over]')?.removeAttribute('data-over');
+  if (!ghost) return;
+  ghost.remove(); ignoreDragClick = true;
+  setTimeout(() => { ignoreDragClick = false; }, 100);
+  if (event.type !== 'pointerup') return;
+  const side = document.elementFromPoint(event.clientX,event.clientY)?.closest('.mat')?.dataset.side;
+  if (!side) return;
+  if (!from) { place(side, 1); return; }
+  if (moveCup(round, from, side)) {
+    stopTimers(); hush();
+    const total = round.left + round.right;
+    round.note = `Still ${total} ${total === 1 ? 'cup' : 'cups'}.`;
+    paint(); announce(round.note);
+  }
+}
+main.addEventListener('pointerup', endDrag);
+main.addEventListener('pointercancel', endDrag);
+routeFromAddress();
+
+// Make the other two small scenes ready before a child changes tabs on a slow connection.
+window.addEventListener('load', () => {
+  for (const name of ['bunny-rest','bunny-listen','bunny-crouch','cup','oak-leaf','stone']) {
+    const art = new Image();
+    art.decoding = 'async'; art.src = './art/' + name + '.webp';
+  }
+}, {once:true});
+
+function prepareBunnyMotion() {
+  if (reduced.matches) return;
+  for (const motion of ['idle','hop']) {
+    const ready = 'bunny-' + motion + '-ready';
+    if (document.documentElement.classList.contains(ready)) continue;
+    const art = new Image();
+    art.src = './art/bunny-' + (motion === 'hop' ? 'hop-18' : 'idle') + '.webp';
+    art.decode().then(() => document.documentElement.classList.add(ready)).catch(() => {});
+  }
+}
+window.addEventListener('load',prepareBunnyMotion,{once:true});
+reduced.addEventListener('change',prepareBunnyMotion);

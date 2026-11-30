@@ -230,6 +230,9 @@ export function createAudioSite({ assets, artwork = {}, upload, clips, voice, cu
   async function handler(request, env) {
     const url = new URL(request.url), path = url.pathname;
     const read = request.method === 'GET' || request.method === 'HEAD';
+    // The trailing slash makes Numberling's relative art, voice and game links resolve in its own directory.
+    if (read && path === '/numberling') return new Response(null, {status: 308, headers: {Location: '/numberling/' + url.search}});
+    if (read && path === '/numberling/') return bundled(request, '/numberling/index.html');
     const image = Object.hasOwn(artwork,path) && artwork[path];
     if (image) {
       const bucket = env.BUCKET, key = 'celebration-art/'+image.hash;

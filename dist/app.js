@@ -9,6 +9,7 @@ import {voiceFiles} from './assets/audio/narrator/catalogue.js';
 import {SOUNDS,displaySound} from './phonics.js';
 import {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, BADGES_PER_STAGE, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, dueWords, reviewQueue, pictureChoices, recordRead, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData} from './game.js';
 import {cloud} from './cloud.js';
+import {createGamePicker} from './game-picker.js';
 const $ = (selector, root=document)=>root.querySelector(selector);
 const main=$('#main');
 const dialog=$('#dialog');
@@ -18,6 +19,7 @@ const currentRelease=document.querySelector('meta[name="readling-release"]')?.co
 let checkingRelease=false;
 let updateReady=false;
 const practice=createPracticeTimer(announce,isReadingWord);
+const gamePicker=createGamePicker('readling',()=>go('home'));
 const compactShelf=matchMedia('(max-width:590px), (orientation:landscape) and (max-height:520px)');
 const sound = new Audio();
 sound.preload='auto';
@@ -278,18 +280,20 @@ function render({offerSticker=false}={}) {
 }
 function drawHeader() {
   const timerFocused=document.activeElement===practice.button;
+  const pickerFocus=gamePicker.contains(document.activeElement)?document.activeElement:null;
   const tabs=[['home','compass','Play'],['album','album','My Album'],['review','memory','Memory']];
   const active=['round','review','swap'].includes(view)?'review':['album','scene','stickers'].includes(view)?'album':'home';
   $('#masthead').innerHTML=`<div class="wrap mast-row">
-    <button class="brand" data-act="home" aria-label="Readling home"><img src="./assets/readling.svg" alt="" width="40" height="40"><span>Readling</span></button>
     <nav class="tabs" aria-label="Game pages">${tabs.map(([route,sym,text])=>`<button class="tab ${active===route?'selected':''}" ${active===route?'aria-current="page"':''} data-act="${route}">${icon(sym,18)}<span>${text}</span></button>`).join('')}</nav>
     <div class="mast-end"><details class="badge-menu" id="stage-progress"><summary class="stars" aria-label="${visibleStars()} stars, my badges">${icon('star',21)} <b>${visibleStars()}</b><span class="star-label"> stars</span><span class="badge-caret" aria-hidden="true"></span></summary>
     ${badgePocket()}</details>
     <span class="mast-rule"></span><button class="parents-link" data-act="parents" aria-label="Grown-ups and settings">${icon('gear',20)}<span>Grown-ups</span></button></div>
   </div>`;
+  $('#masthead .mast-row').prepend(gamePicker);
   $('#masthead .mast-end').prepend(practice.button);
   practice.refresh();
   if(timerFocused) practice.button.focus({preventScroll:true});
+  if(pickerFocus) pickerFocus.focus({preventScroll:true});
 }
 function drawShelf() {
   const shelf=$('#shelf');

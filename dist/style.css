@@ -479,9 +479,11 @@ html:has(#sticker-picker[open]){overflow:hidden}
 .round-meta{width:100%;justify-content:center;color:var(--sub);margin-top:16px}
 .review-intro>.btn{margin-top:20px}
 .face-down{display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;max-width:100%;min-width:min(320px,100%);min-height:205px;margin:22px auto;background:#f5efd9;border:2px solid #c5bd94;border-radius:15px;box-shadow:3px 4px 0 #e3ded0}
+.round-card .word-print{min-width:0;max-width:100%}
+.memory-match>div{min-width:0}
 .face-down>span,.swap-prompt{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:800}
 .turned{display:flex;align-items:center;flex-direction:column;gap:10px;margin:20px auto}
-.read-card{display:flex;justify-content:center;width:max-content;max-width:100%;margin:20px auto 4px;padding:2px 20px;background:#f5efd9;border:2px solid #c5bd94;border-radius:15px;box-shadow:3px 4px 0 #e3ded0}
+.read-card{display:flex;justify-content:center;width:fit-content;max-width:100%;margin:20px auto 4px;padding:2px 20px;background:#f5efd9;border:2px solid #c5bd94;border-radius:15px;box-shadow:3px 4px 0 #e3ded0}
 .picture-picks{display:flex;justify-content:center;gap:clamp(8px,2.6vw,22px);margin:0 0 20px}
 .picture-pick{min-width:0;padding:0;border:0;background:none;border-radius:9px}
 .picture-pick .stamp{padding:6px}
@@ -504,6 +506,7 @@ html:has(#sticker-picker[open]){overflow:hidden}
 .scene-piece{position:absolute;width:clamp(56px,13%,116px);aspect-ratio:1;transform:translate(-50%,-50%);padding:0;border:0;background:none;mix-blend-mode:multiply;cursor:grab;touch-action:none}
 .scene-piece .word-art{border-radius:27%}
 .scene-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:15px}
+.scene-library{margin-top:14px}.scene-library summary{width:fit-content;padding:8px 0;cursor:pointer;font-weight:800}
 .piece-pick{display:flex;gap:6px;align-items:center;background:var(--card);border:1.5px solid #c3c9b5;border-radius:9px;font-weight:800;padding:5px 10px}
 .piece-pick.chosen{border:2.5px solid var(--deep);background:#dfe7d4}
 .piece-pick .word-art{width:39px;height:39px}
@@ -546,6 +549,16 @@ dialog .actions{margin-top:12px}
   .kit-copy>span{font-size:13px}.letter-rack{padding-left:6px}.shelf{gap:5px}.shelf-toggle{font-size:12px}.key{font-size:18px}
   .album-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+@media(max-width:960px){
+  #masthead .picker-trigger{position:relative}
+  #masthead .picker-caret{position:absolute;left:25px;bottom:3px;width:13px;height:13px;background:#fcfaf2;opacity:1}
+}
+@media(min-width:791px) and (max-width:850px){
+  .mast-row{column-gap:12px}
+  .mast-row .tab{padding-inline:9px}
+  .mast-row :is(.parents-link span,.star-label,.mast-rule){display:none}
+  .mast-row .parents-link{min-width:44px;min-height:44px}
+}
 @media(max-width:790px){
   .wrap{width:calc(100% - 38px)}.mast-row{min-height:69px;gap:14px}.brand{font-size:29px;gap:8px}.brand img{width:36px;height:36px}
   .tab{padding:9px 10px}.parents-link span,.star-label,.mast-rule{display:none}.parents-link{min-width:40px;min-height:42px}
@@ -555,6 +568,8 @@ dialog .actions{margin-top:12px}
   .lesson-grid{gap:12px}.activity{padding:23px 19px}
 }
 @media(min-width:591px) and (max-width:960px){
+  .mast-row:has(.practice-hourglass:not([hidden])){column-gap:8px}
+  .mast-row:has(.practice-hourglass:not([hidden])) .picker-trigger{gap:5px}
   .mast-row:has(.practice-hourglass:not([hidden])) :is(.parents-link span,.star-label,.mast-rule){display:none}
   .mast-row:has(.practice-hourglass:not([hidden])) .parents-link{min-width:44px;min-height:44px}
   .mast-row:has(.practice-hourglass:not([hidden])) .tab{white-space:nowrap}
@@ -562,7 +577,7 @@ dialog .actions{margin-top:12px}
 @media(min-width:591px) and (max-width:710px){
   .mast-row:has(.practice-hourglass:not([hidden])){gap:8px}
   .mast-row:has(.practice-hourglass:not([hidden])) .tab{padding-inline:5px}
-  .mast-row:has(.practice-hourglass:not([hidden])) .brand span{display:none}
+  .mast-row .brand span{display:none}
   .practice-hourglass{width:66px}
 }
 @media(max-width:590px){
@@ -719,8 +734,8 @@ dialog .actions{margin-top:12px}
   .mast-end{gap:2px}
 }
 @media(max-width:440px) and (max-height:740px){
-  .mast-row{width:calc(100% - 12px);gap:3px}
-  .tab{padding-inline:5px;white-space:nowrap}
+  .mast-row{width:calc(100% - 12px);gap:2px}
+  .tab{padding-inline:3px;white-space:nowrap}
   .tab .icon{display:none}
   .mast-row:has(.practice-hourglass:not([hidden])){gap:2px}
   .mast-row:has(.practice-hourglass:not([hidden])) .tabs{gap:0}
@@ -729,10 +744,14 @@ dialog .actions{margin-top:12px}
   .mast-row:has(.practice-hourglass:not([hidden])) .badge-menu>summary{gap:2px;padding-inline:2px}
 }
 @media(max-width:350px) and (max-height:740px){
+  #masthead .picker-trigger{min-width:32px}
+  #masthead .picker-caret{left:21px;bottom:7px}
+  .mast-row .tabs{gap:0}
   .brand img{width:26px;height:26px}
-  .tab{padding-inline:3px}
-  .mast-row:has(.practice-hourglass:not([hidden])) .tab{font-size:12px;padding-inline:2px}
-  .mast-row:has(.practice-hourglass:not([hidden])) .tab[data-act="album"] span{width:min-content;white-space:normal;line-height:1.08}
+  .tab{padding-inline:2px}
+  .mast-row:has(.practice-hourglass:not([hidden])) .tab{width:34px;padding-inline:0}
+  .mast-row:has(.practice-hourglass:not([hidden])) .tab .icon{display:inline-block}
+  .mast-row:has(.practice-hourglass:not([hidden])) .tab span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .badge-menu>summary{gap:2px;padding-inline:2px}
   .badge-caret{display:none}
 }
@@ -778,7 +797,6 @@ dialog .actions{margin-top:12px}
     justify-self:center;align-self:stretch;min-width:min(100%,clamp(320px,43vw,540px));
     max-width:100%;margin:clamp(10px,1.7dvh,18px) 0;padding:10px clamp(10px,2vw,26px);
   }
-  .round-card .word-print{min-width:0;max-width:100%}
   .face-down .grapheme{width:clamp(60px,9vw,112px);height:clamp(86px,18dvh,166px)}
   .round-card :is(.memory-match,.turned){align-self:center;min-width:0}
   .round-card .turned .stamp-face{width:clamp(105px,min(27dvh,35vw),235px)}
@@ -824,4 +842,28 @@ dialog .actions{margin-top:12px}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-delay:0s!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+}
+
+.messenger-meadow{
+  background:#dce6d8 url('./assets/woodland/messenger-meadow.webp') center/cover;
+}
+.messenger-scene{display:block;width:100%;height:100%}
+/* Position the real paper cards in the same 640 × 360 drawing as the hare.
+   A single unit is one percent of the fitted illustration, including on short screens. */
+.victory .show-stage:has(>.messenger-meadow)>.reveal-art{
+  --scene-unit:min(1cqw,1.77778cqh);
+  left:calc(50% + 9.3 * var(--scene-unit));top:50.9%;
+}
+.victory .show-stage:has(>.messenger-meadow)>.reveal-art .stamp-face{
+  width:calc(30 * var(--scene-unit));max-width:none;
+}
+.round-done .show-stage:has(>.messenger-meadow)>.reveal-art:has(>.stamp:nth-child(2)){
+  display:grid;grid-template-columns:repeat(2,auto);gap:calc(1.4 * var(--scene-unit));
+  left:calc(50% + 13 * var(--scene-unit));top:50%;
+}
+.round-done .show-stage:has(>.messenger-meadow)>.reveal-art:has(>.stamp:nth-child(2)) .stamp{
+  padding:calc(.8 * var(--scene-unit));
+}
+.round-done .show-stage:has(>.messenger-meadow)>.reveal-art:has(>.stamp:nth-child(2)) .stamp-face{
+  width:calc(18 * var(--scene-unit));
 }

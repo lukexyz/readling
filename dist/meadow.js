@@ -1,5 +1,6 @@
 import {flowerFamilies} from './gardens.js';
 import {highestPrism,prismByFamily} from './prism.js';
+import {MESSENGER,messengerScenery} from './meadow-messenger.js';
 
 // Seven bands of printed colour. Both feet dip behind the hills, and the second arch sits inside the first.
 function meadowRainbow(shot) {
@@ -30,6 +31,7 @@ function meadowRainbow(shot) {
 
 // A printed theatre stays on the page after the show and in reduced motion. The rainbows appear once she has added them.
 export function finaleScenery(picks=[],alone='') {
+  if(alone===MESSENGER || picks.includes(MESSENGER)) return messengerScenery();
   const plants=flowerFamilies.map(family=>family.shots.find(shot=>shot.id===alone) ||
     family.shots.findLast(shot=>picks.includes(shot.id))).filter(Boolean);
   const garden=plants.map(shot=>`<div class="meadow-flower" data-family="${shot.family}" data-meadow-flower="${shot.id}"><img src="${shot.still}" alt="" width="480" height="360"></div>`).join('');

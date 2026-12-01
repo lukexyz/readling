@@ -63,6 +63,27 @@ function fixture(speak) {
     { ...identity, Origin: referer, 'Content-Type': action === 'upload' ? 'audio/wav' : 'application/json' });
   return { request, mutate, bucket };
 }
+test('the game picker opens Numberling on this origin with working relative assets', async () => {
+  const assets = {};
+  for (const [file, type] of [['index.html', 'text/html'], ['play.js', 'text/javascript'], ['voice/saved.mp3', 'audio/mpeg']]) {
+    const bytes = await readFile(new URL('numberling/' + file, src));
+    assets['/numberling/' + file] = {type, bytes:bytes.toString('base64'), tag:file};
+  }
+  const site = createAudioSite({assets, clips:[], cues:{}});
+  const request = (path, init) => site.fetch(new Request(origin + path, init), {});
+  for (const method of ['GET', 'HEAD']) {
+    const redirect = await request('/numberling?tablet=1', {method});
+    assert.equal(redirect.status, 308);
+    assert.equal(redirect.headers.get('Location'), '/numberling/?tablet=1');
+    const page = await request('/numberling/', {method});
+    assert.equal(page.status, 200);
+    if (method === 'GET') assert.match(await page.text(), /Numberling · Rabbit Picnic/);
+    else assert.equal(await page.text(), '');
+  }
+  assert.equal((await request('/numberling/play.js')).headers.get('Content-Type'), 'text/javascript');
+  assert.equal((await request('/numberling/voice/saved.mp3', {headers:{Range:'bytes=0-7'}})).status, 206);
+  assert.equal((await request('/numberling/missing.js')).status, 404);
+});
 test('the library contains every original MP3 once, across seven groups', async () => {
   const { readdir } = await import('node:fs/promises');
   const base = new URL('assets/audio/', src);

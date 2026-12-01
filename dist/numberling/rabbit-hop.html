@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#234b3c">
+  <title>The rabbit hop · Numberling</title>
+  <link rel="icon" href="./art/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./game-picker.css">
+  <style>
+    body{background:#f7f5e9}
+    .review-head{background:var(--pine);color:#fff9e8}
+    .review-head>div,.review{width:min(1336px,100%);margin:auto;padding-inline:clamp(14px,4vw,58px)}
+    .review-head>div{min-height:67px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .review-head .brand{font-size:29px}.back-game{font-weight:800;text-underline-offset:4px}
+    .review{padding-block:clamp(22px,5vh,60px);margin-block:0}
+    .review h1{font-size:clamp(39px,6.2vw,78px);line-height:1.06}
+    .versions{margin:clamp(18px,3.7vw,44px) 0 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(5px,1.5vw,20px)}
+    .versions figure{min-width:0;margin:0}
+    .stage{display:block;width:100%;aspect-ratio:4/3;border:1px solid #aaa98e;border-radius:clamp(7px,1vw,14px);background:#e5efdd url(./art/meadow.webp) 51% 66%/cover}
+    .versions figcaption{margin:12px 1px 0;line-height:1.3}
+    .versions h2{margin:0 0 4px;font-size:clamp(16px,2.2vw,30px);letter-spacing:-.04em}
+    .versions figcaption a{display:inline-block;padding-block:5px;color:#52664d;font-size:clamp(.76rem,1.2vw,.96rem);font-weight:750;text-underline-offset:4px}
+    .transport{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding-block:17px;border-block:1px solid #c6c9b5}
+    .transport button,.transport select{min-height:44px;border:1px solid #9ba98d;border-radius:10px;background:#fffaf0;padding:6px 12px;font:800 1rem Nunito,sans-serif;color:var(--ink)}
+    .transport #play{min-width:106px;background:var(--pine);color:white;border-color:var(--pine)}
+    .transport input,.transport select{accent-color:var(--pine)}
+    .stepper{display:flex;gap:4px}.stepper button{min-width:44px}
+    .timeline{flex:1;display:grid;gap:1px;min-width:150px;font:800 .87rem Nunito,sans-serif}
+    .timeline input{width:100%;margin:0;min-height:26px}
+    .transport label[for=loop]{min-height:44px;display:flex;gap:5px;align-items:center;font-weight:750}
+    .frame-rate{font-size:.93rem;color:var(--quiet);margin-top:11px}
+    @media(max-width:599px){.review-head>div{min-height:53px}.review-head .brand{font-size:25px}.back-game{font-size:.88rem}.versions h2{font-size:clamp(.92rem,3.6vw,1.35rem)}.versions figcaption{margin-top:7px}.transport{gap:6px 9px}.timeline{order:1;flex:1 0 100%}.frame-rate{font-size:.84rem}}
+  </style>
+  <script type="module" src="./rabbit-hop.js"></script>
+</head>
+<body>
+  <header class="review-head"><div><div id="game-picker-mount"></div><a class="back-game" href="./">Back to Rabbit Picnic</a></div></header>
+  <main class="review">
+    <h1>The rabbit hop</h1>
+    <div class="versions">
+      <figure><canvas class="stage" id="original" aria-label="The original illustrated rabbit hopping"></canvas><figcaption><h2>Original illustration</h2><a href="./art/leaping-rabbit.webp">View original artwork</a></figcaption></figure>
+      <figure><canvas class="stage" id="model" aria-label="The rabbit rendered in Blender"></canvas><figcaption><h2>Blender render</h2><a href="./art/bunny-hop-18.webp">View sprite sheet</a></figcaption></figure>
+      <figure><canvas class="stage" id="painted" aria-label="The Blender poses painted in the original illustration style"></canvas><figcaption><h2>Ink &amp; watercolour</h2><a href="./art/bunny-painted-18.webp">View sprite sheet</a></figcaption></figure>
+    </div>
+    <div class="transport" role="group" aria-label="Playback for all three rabbits">
+      <button type="button" id="play" disabled>Play all</button>
+      <div class="stepper"><button type="button" id="prev" aria-label="Previous frame">←</button><button type="button" id="next" aria-label="Next frame">→</button></div>
+      <label class="timeline"><span id="frame">Frame 7 of 13</span><input id="timeline" type="range" min="1" max="13" value="7" aria-label="Animation frame"></label>
+      <select id="speed" aria-label="Playback speed"><option value="1">Full speed</option><option value=".5">Half speed</option></select>
+      <label for="loop"><input type="checkbox" id="loop" checked> Loop</label>
+    </div>
+    <p class="frame-rate" id="status">18 frames per second. The original two poses follow the same timing for comparison.</p>
+    <noscript>Turn on JavaScript to play the three hops together.</noscript>
+  </main>
+</body>
+</html>

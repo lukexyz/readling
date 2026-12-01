@@ -42,7 +42,7 @@ test('an unaided read rests each due sound for a day and clears the quick check'
   assert.equal(p.cards.cat.due,0);
   assert.equal(p.cards.cat.assisted,false);
   assert.equal(p.stars,stars+1);
-  for(const c of 'cat') assert.deepEqual(p.sounds[c],{box:1,due:now+DAY,right:1,wrong:0,seen:now});
+  for(const c of 'cat') assert.deepEqual(p.sounds[c],{box:1,due:now+DAY,right:1,hinted:0,wrong:0,seen:now});
   assert.equal(p.sounds.h.box,0);
   assert.deepEqual(dueWords(p,now),['hat']);
 });
@@ -52,8 +52,8 @@ test('a sound that is not due keeps its date', () => {
   find(p,'cat',START);find(p,'hat',START);
   recordRead(p,'cat',{},now);
   recordRead(p,'hat',{},now+MIN);
-  assert.deepEqual(p.sounds.h,{box:1,due:now+MIN+DAY,right:1,wrong:0,seen:now+MIN});
-  assert.deepEqual(p.sounds.a,{box:1,due:now+DAY,right:2,wrong:0,seen:now+MIN});
+  assert.deepEqual(p.sounds.h,{box:1,due:now+MIN+DAY,right:1,hinted:0,wrong:0,seen:now+MIN});
+  assert.deepEqual(p.sounds.a,{box:1,due:now+DAY,right:2,hinted:0,wrong:0,seen:now+MIN});
   assert.deepEqual(dueWords(p,now+MIN),[]);
 });
 
@@ -62,9 +62,9 @@ test('a wrong picture marks only the sounds that differ', () => {
   const c={...p.sounds.c};
   assert.equal(recordRead(p,'cat',{picked:'cup'},now),false);
   assert.deepEqual(p.sounds.c,c);
-  for(const s of 'at') assert.deepEqual(p.sounds[s],{box:0,due:now+2*MIN,right:p.sounds[s].right,wrong:1,seen:now});
+  for(const s of 'at') assert.deepEqual(p.sounds[s],{box:0,due:now+2*MIN,right:p.sounds[s].right,hinted:0,wrong:1,seen:now});
   assert.equal(p.cards.cat.due,now+2*MIN);
-  assert.equal(p.cards.cat.assisted,true);
+  assert.equal(p.cards.cat.assisted,true);assert.equal(p.cards.cat.lastRead,'retry');
 });
 
 test('a slip brings back the missed word and a second word with those sounds', () => {
@@ -79,12 +79,13 @@ test('a slip brings back the missed word and a second word with those sounds', (
 test('asking the shelf marks that sound, and hearing the word marks none', () => {
   const p=album(['dog','log']), now=START+DAY+10*MIN;
   recordRead(p,'dog',{asked:'g'},now);
-  assert.equal(p.sounds.g.box,0);assert.equal(p.sounds.g.wrong,1);
+  assert.equal(p.sounds.g.box,0);assert.equal(p.sounds.g.wrong,0);assert.equal(p.sounds.g.hinted,1);
+  assert.equal(p.cards.dog.lastRead,'hint');
   assert.equal(p.sounds.d.box,1);assert.equal(p.sounds.o.box,1);
   assert.equal(p.cards.dog.due,now+2*MIN);
   const l={...p.sounds.l};
   assert.equal(recordRead(p,'log',{heard:true},now),false);
-  assert.deepEqual(p.sounds.l,l);
+  assert.deepEqual(p.sounds.l,l);assert.equal(p.cards.log.lastRead,'hint');
   assert.equal(p.cards.log.due,now+2*MIN);
 });
 
@@ -132,8 +133,8 @@ test('an album saved before sounds were tracked still loads', () => {
     cat:{found:1,due:5e12,box:3,reviews:4,reviewed:9,assisted:false,ink:[]},
     hat:{found:2,due:2e12,box:1,reviews:1,reviewed:8,assisted:true,ink:[]},
     dog:{found:3,due:7,box:0,reviews:0,reviewed:0,assisted:false,ink:[]}}});
-  assert.deepEqual(p.sounds.c,{box:3,due:5e12,right:0,wrong:0,seen:0});
-  assert.deepEqual(p.sounds.a,{box:1,due:2e12,right:0,wrong:0,seen:0},'a shared sound starts from its least practised word');
+  assert.deepEqual(p.sounds.c,{box:3,due:5e12,right:0,hinted:0,wrong:0,seen:0});
+  assert.deepEqual(p.sounds.a,{box:1,due:2e12,right:0,hinted:0,wrong:0,seen:0},'a shared sound starts from its least practised word');
   assert.equal(p.cards.cat.due,0,'a word she had read keeps no quick check');
   assert.equal(p.cards.dog.due,7,'a word she had not read yet still gets one');
   assert.equal(p.settings.memoryFirst,true);
@@ -145,4 +146,18 @@ test('a saved album loads back unchanged, and anything else starts a new one', (
   recordRead(p,'cat',{picked:'cup'},START+DAY);
   assert.deepEqual(normalise(JSON.parse(JSON.stringify(p))),p);
   for(const bad of [null,'x',{},{version:2,cards:{cat:{}}}]) assert.deepEqual(normalise(bad),newProfile());
+});
+
+test('old mixed counts survive separately from new hinted and retried readings',()=>{
+  const p=album(['cat','hat']);
+  delete p.sounds.c.hinted;p.sounds.c.wrong=4;
+  const updated=normalise(p);
+  recordRead(updated,'cat',{asked:['c']},START+DAY);
+  assert.equal(updated.cards.cat.lastRead,'hint');
+  recordRead(updated,'cat',{picked:'hat',asked:['c']},START+2*DAY);
+  assert.equal(updated.cards.cat.lastRead,'retry');
+  assert.equal(updated.sounds.c.earlier,4);
+  assert.equal(updated.sounds.c.hinted,1);
+  assert.equal(updated.sounds.c.wrong,1);
+  assert.deepEqual(normalise(updated),updated);
 });

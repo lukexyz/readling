@@ -431,7 +431,7 @@ async function checkMixedMeadow() {
   const album=newProfile();
   startLesson(album,'cat');album.lesson.i=3;collect(album);
   album.stars=400;
-  album.show={tasks:82,picks:['flowers','poppy-2','moonflower-1','sunflower-1','bunnies','elephants']};
+  album.show={tasks:92,picks:['flowers','poppy-2','moonflower-1','sunflower-1','bunnies','elephants']};
   album.settings.voice=false;album.settings.fanfare=false;
   const page=await openGame(album,'reduce',{viewport:{width:390,height:760},deviceScaleFactor:3,hasTouch:true});
   await act(page,'album');
@@ -454,6 +454,13 @@ async function checkMixedMeadow() {
   },null,{timeout:15000});
   await wing.waitFor({state:'detached',timeout:16000});
   assert.equal(await beds.count(),0);
+  await act(page,'encore');
+  const messenger=page.locator('.found .messenger-scene');
+  await page.waitForFunction(()=>document.querySelector('.messenger-drop')?.getAttribute('opacity')==='1');
+  const hare=await messenger.locator('.messenger-hare image').nth(2).boundingBox();
+  const card=await page.locator('.reveal-art .stamp').boundingBox();
+  assert(hare.x+hare.width<card.x,'the messenger lands beside the word picture');
+  assert.equal(await page.locator('.show-visitors').count(),0,'the hand-off is one scene');
   await page.context().close();
 }
 async function checkWritingAlignment() {
@@ -556,6 +563,42 @@ async function observeScoreAudio(p) {
       return start.apply(this,args);
     };
   });
+}
+async function checkRewardMusic() {
+  const fanfare='/assets/audio/music/fanfare.mp3';
+  for(const [unlocked,enabled,motion] of [
+    [true,true,'no-preference'],[true,true,'reduce'],[true,false,'no-preference'],[false,true,'no-preference']
+  ]) {
+    const album=before('mat');
+    album.settings.sparkles=true;album.settings.voice=true;album.settings.fanfare=enabled;
+    album.show={tasks:3,picks:unlocked?['music']:[]};
+    startLesson(album,'mat');album.lesson.i=3;
+    const p=await openGame(album,motion);
+    const expectMusic=enabled && unlocked;
+    async function checkCue(speech) {
+      await p.waitForFunction(part=>window.clipEvents.some(([event,url])=>event==='ended' && url.includes(part)),speech);
+      if(expectMusic) await p.waitForFunction(file=>window.clipEvents.some(([event,url])=>event==='ended' && url===file),fanfare);
+      await p.locator('.show-playing').waitFor({state:'detached'});
+      const events=await p.evaluate(()=>window.clipEvents);
+      const starts=events.filter(([event,url])=>event==='playing' && url===fanfare);
+      assert.equal(starts.length,expectMusic?1:0,'one fanfare per unlocked, enabled celebration');
+      if(expectMusic) assert(events.indexOf(starts[0])>events.findIndex(([e,url])=>e==='ended' && url.includes(speech)));
+      if(await p.locator('#sticker-picker').isVisible()) await p.getByRole('button',{name:'Close sticker picker'}).click();
+    }
+    await act(p,'discover');await act(p,'reveal');
+    await p.locator('.messenger-scene').waitFor(); // The spotlight belongs to the rabbit.
+    await checkCue('/word-mat.');
+    await act(p,'review');await act(p,'start-round');
+    await p.getByRole('heading',{name:'Can you read it?'}).waitFor();
+    await p.evaluate(()=>{window.clipEvents.length=0;});
+    while(await p.locator('.face-down').count()){
+      const w=await p.locator('.face-down .word-print').getAttribute('aria-label');
+      await act(p,'flip');await p.locator('[data-act="pick"][data-word="'+w+'"]').click();await act(p,'next-card');
+    }
+    await p.locator('.round-done').waitFor();
+    await checkCue('/round-done.');
+    await p.context().close();
+  }
 }
 async function checkLaptopReward() {
   const album=before('dog');album.settings.sparkles=true;
@@ -853,7 +896,50 @@ async function checkTabletActivitySpace() {
         .every(r=>r.width>0 && r.left>=card.left && r.right<=card.right);
     }),'Each letter of strawberry fits on the reading card at '+w+'×'+h);
   }
+  for(const selector of ['.face-down','.read-card']) {
+    if(selector==='.read-card') await act(longWord,'flip');
+    for(const [width,height] of [[320,568],[390,844],[667,375]]) {
+      await longWord.setViewportSize({width,height});
+      const fits=await longWord.locator(selector).evaluate(card=>{
+        const b=card.getBoundingClientRect();
+        return [...card.querySelectorAll('.letter-form')].every(el=>{
+          const r=el.getBoundingClientRect();return r.width>0 && r.left>=b.left-1 && r.right<=b.right+1;
+        });
+      });
+      assert(fits,'Every letter fits '+selector+' at '+width+'px');
+    }
+  }
   await longWord.context().close();
+}
+async function checkReadingRevisions() {
+  const seed=before('cake');
+  seed.settings.memoryFirst=true;
+  for(const card of Object.values(seed.cards)) card.due=1;
+  const p=await openGame(seed);
+  assert.match(await p.locator('.hero-kicker').innerText(),/4 familiar words, then a new find/i);
+  await act(p,'start-round');
+  for(let i=0;i<4;i++) {
+    const word=await p.locator('.face-down .word-print').getAttribute('aria-label');
+    await act(p,'flip');await p.locator('[data-act=pick][data-word="'+word+'"]').click();await act(p,'next-card');
+  }
+  await act(p,'home');await p.reload();await act(p,'discover');
+  for(let i=0;i<4;i++) {
+    assert.match(await p.locator('.activity-heading .kicker').innerText(),new RegExp('letter '+(i+1)+' of 4','i'));
+    if(i===3) assert.match(await p.locator('.activity-heading p').innerText(),/Finish the a…e team/);
+    await act(p,'next-sound');
+  }
+  await act(p,'reveal');await act(p,'home');
+  assert(await p.locator('.hero [data-act=start-round]').isVisible(),'a fresh discovery allows the next warm-up');
+  await act(p,'album');await act(p,'scene');
+  const recent=p.locator('.piece-pick:visible');
+  assert.equal(await recent.count(),8);
+  assert.equal(await recent.first().getAttribute('data-word'),'cake');
+  await p.locator('.scene-library summary').click();
+  const choice=p.locator('.scene-library .piece-pick').last();const selected=await choice.getAttribute('data-word');
+  await choice.click();const board=p.locator('#clearing');
+  assert(await board.evaluate(el=>el===document.activeElement && el.getBoundingClientRect().top>=0 && el.getBoundingClientRect().bottom<=innerHeight+1));
+  await p.keyboard.press('Enter');assert.equal((await saved(p)).scene.at(-1).word,selected);
+  await p.context().close();
 }
 async function checkPocketTrail() {
   const finalStage=STAGES.at(-1);
@@ -1043,7 +1129,7 @@ async function checkPlayFlow() {
     await p.locator('.turned .memory-star').waitFor();await act(p,'next-card');
   }
   await p.getByRole('heading',{name:'Round complete!'}).waitFor();
-  assert(reviewedShip);assert.equal((await saved(p)).sounds.sh.wrong,1);
+  assert(reviewedShip);assert.equal((await saved(p)).cards.ship.lastRead,'retry');
   const roundPicker=p.getByRole('dialog',{name:'You earned a sticker!'});
   await roundPicker.locator('[data-pick="music"]').click({timeout:20000});
   assert.equal(await score.innerText(),String(startingScore+answers));
@@ -1068,12 +1154,18 @@ async function checkPlayFlow() {
   console.log('Chromium passed word and memory sticker awards, album replay, reading and writing, stage and badge progression, sound shelf and bonus words.');
 }
 try {
-  await checkWritingAlignment();
-  await checkHomeScreenUpdates();
-  await checkPocketTrail();
-  await checkPracticeHourglass();
-  await checkTabletActivitySpace();
-  console.log((tabletWebKit?'WebKit':'Chromium')+' passed the iPad reading cards, reward meadow, canvas resizing and save footer checks.');
-  if(!tabletWebKit) await checkPlayFlow();
+  if(process.argv.includes('--reward-music')) {
+    await checkRewardMusic();
+    console.log('Reward music passed discovery and Memory in '+(tabletWebKit?'WebKit':'Chromium')+'.');
+  } else {
+    await checkReadingRevisions();
+    await checkWritingAlignment();
+    await checkHomeScreenUpdates();
+    await checkPocketTrail();
+    await checkPracticeHourglass();
+    await checkTabletActivitySpace();
+    console.log((tabletWebKit?'WebKit':'Chromium')+' passed the iPad reading cards, reward meadow, canvas resizing and save footer checks.');
+    if(!tabletWebKit) {await checkPlayFlow();await checkRewardMusic();}
+  }
   assert.deepEqual(errors,[]);
 } finally {await browser.close();}

@@ -70,15 +70,20 @@ function normalise(raw) {
     p.cards[word]={
       found:num(card.found,now), due:!tracked && box?0:num(card.due),
       reviews:tally(card.reviews), reviewed:num(card.reviewed),
+      ...(['independent','hint','retry'].includes(card.lastRead)?{lastRead:card.lastRead}:{}),
       assisted:!!card.assisted, ink:inkForWord(card.ink,word)
     };
     for (const c of soundsOf(word)) {
       const s=tracked && raw.sounds[c], old=p.sounds[c], due=num(card.due,now);
       if (s && typeof s==='object') {
-        p.sounds[c]={box:clamp(Math.floor(num(s.box)),0,4),due:num(s.due,now),right:tally(s.right),wrong:tally(s.wrong),seen:num(s.seen)};
+        // Earlier albums counted hints and mistakes together.
+        const legacy=s.hinted===undefined;
+        const earlier=legacy?tally(s.wrong):tally(s.earlier);
+        p.sounds[c]={box:clamp(Math.floor(num(s.box)),0,4),due:num(s.due,now),right:tally(s.right),
+          hinted:tally(s.hinted),wrong:legacy?0:tally(s.wrong),seen:num(s.seen),...(earlier?{earlier}:{})};
       } else {
         // A sound shared by several old cards starts from its least practised word.
-        p.sounds[c]=old?{...old,box:Math.min(old.box,box),due:Math.min(old.due,due)}:{box,due,right:0,wrong:0,seen:0};
+        p.sounds[c]=old?{...old,box:Math.min(old.box,box),due:Math.min(old.due,due)}:{box,due,right:0,hinted:0,wrong:0,seen:0};
       }
     }
   }
@@ -150,7 +155,7 @@ function collect(p, now=Date.now()) {
     l.ink.forEach((lines,i)=>{if(lines.length) existing.ink[i]=lines;});
   } else {
     p.cards[l.word]={found:now,due:now+SOON,reviews:0,reviewed:0,assisted:l.help,ink:l.ink};
-    for(const c of soundsOf(l.word)) p.sounds[c] ||= {box:0,due:now+SOON,right:0,wrong:0,seen:0};
+    for(const c of soundsOf(l.word)) p.sounds[c] ||= {box:0,due:now+SOON,right:0,hinted:0,wrong:0,seen:0};
     p.stars+=5;
     finishTask(p);
   }
@@ -213,18 +218,23 @@ function recordRead(p, word, {picked=word, asked=[], heard=false}={}, now=Date.n
   const card=p.cards[word];
   if(!card) return false;
   const units=soundsOf(word), hints=typeof asked==='string'?[asked]:asked;
-  const shaky=new Set([...hints.filter(c=>units.includes(c)),...missedSounds(units,soundsOf(picked))]);
-  const unaided=picked===word && !shaky.size && !heard;
+  const missed=new Set(missedSounds(units,soundsOf(picked)));
+  const helped=new Set(hints.filter(c=>units.includes(c)));
+  const unaided=picked===word && !helped.size && !heard;
   for(const c of new Set(units)) {
     const s=p.sounds[c];
     if(!s) continue;
-    if(shaky.has(c)) {s.box=0; s.due=now+SOON; s.wrong++; s.seen=now;}
+    if(missed.has(c) || helped.has(c)) {
+      s.box=0; s.due=now+SOON; s.seen=now;
+      if(missed.has(c)) s.wrong++; else s.hinted++;
+    }
     else if(unaided) {
       if(s.due<=now) {s.due=now+GAPS[s.box]*DAY; s.box=Math.min(4,s.box+1);}
       s.right++; s.seen=now;
     }
   }
   card.due=unaided?0:now+SOON;
+  card.lastRead=picked!==word?'retry':unaided?'independent':'hint';
   card.reviews++; card.reviewed=now; card.assisted=!unaided; p.stars++;
   return unaided;
 }

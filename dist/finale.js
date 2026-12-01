@@ -12,6 +12,7 @@ import {highestWoodland} from './woodland.js';
 import {woodlandParts,paradeWords} from './show-woodland.js';
 import {highestPrism,prismByFamily} from './prism.js';
 import {prismParts} from './show-prism.js';
+import {MESSENGER,messengerPainter,prepareMessenger} from './meadow-messenger.js';
 
 // The celebration show. Her letter sounds play, the star reveals her picture,
 // and the things she has added take turns after that. Her stars are counted out at the end.
@@ -144,8 +145,11 @@ function cancelFinale() {stopActive?.();}
 
 // Spread visits across the album even when a new sticker is added every second task.
 function rewardSticker(picks,turn=0) {
-  if(picks.length<=2) return picks.length?picks[turn%picks.length]:undefined;
-  const position=(turn*.618033988749895)%1;
+  if(!picks.length || turn%3===1) return MESSENGER;
+  // Advance the album rotation only for turns that actually feature an earned sticker.
+  const albumTurn=turn-Math.floor((turn+1)/3);
+  if(picks.length<=2) return picks[albumTurn%picks.length];
+  const position=(albumTurn*.618033988749895)%1;
   return picks[Math.floor(position*picks.length)];
 }
 
@@ -153,7 +157,7 @@ function planReward({sticker,picks=[],letters=0,stars=0}) {
   const hit=letters ? .25+letters*.5+.3 : 0;
   const acts=letters?[['letters',.25,hit-.25,false]]:[];
   acts.push(['reveal',hit,0,false]);
-  const solo=sticker?planShow({picks,alone:sticker}):{acts:[],visitorSides:{}};
+  const solo=sticker && sticker!==MESSENGER?planShow({picks,alone:sticker}):{acts:[],visitorSides:{}};
   const nativeEnd=Math.max(0,...solo.acts.map(([,at,len])=>at+len));
   const speed=Math.max(1,nativeEnd/2.8);
   for(const [id,at,len,stays] of solo.acts) {
@@ -173,7 +177,7 @@ function launchFinale(stage,options={}) {
   const {picks=[],finds=[],word='',stars=0,tier=0,turn=0,alone='',all=false,spell=true,freeze=null,into=null,loop=true,review=false}=options;
   if(!into) cancelFinale();
   const meadow=stage?.querySelector('.show-stage:has(.reveal-art .stamp)');
-  const real=meadow?.querySelector('.rainbow-theatre')?stage:null;
+  const real=meadow?.querySelector('.meadow-scenery')?stage:null;
   const quietPick=!!(real && alone && options.keepStill && !review && freeze===null && motion.matches);
   if(!into && !review && freeze===null && (document.hidden || motion.matches && !quietPick)) return null;
   const canvas=into || document.createElement('canvas'), ctx=canvas.getContext('2d');
@@ -186,6 +190,9 @@ function launchFinale(stage,options={}) {
   const {acts,hit,total,visitorSides}=options.singleReward
     ?planReward({sticker:options.sticker,picks,letters,stars})
     :planShow({picks,alone,all,turn,letters,staged:!!real,stars,tier});
+  const messenger=options.singleReward && options.sticker===MESSENGER && meadow?.querySelector('.messenger-scene');
+  const paintMessenger=messenger ? messengerPainter(messenger) : null;
+  paintMessenger?.(0);
   const music=acts.find(([id])=>id==='notes'), tally=acts.find(([id])=>id==='tally');
   const gates=new Map();
   function waitFor(promise,until) {
@@ -439,6 +446,7 @@ function launchFinale(stage,options={}) {
     ctx.globalAlpha=1;
   }
   function picture() {
+    paintMessenger?.(e.time-hit);
     if(!review && freeze===null && !quietPick) for(const [arch,at] of meadowArches) {
       if(e.time>=at && arch.classList.contains('waiting-arch')) arch.classList.replace('waiting-arch','tracing');
     }
@@ -461,6 +469,7 @@ function launchFinale(stage,options={}) {
   function stop(finished) {
     if(stopped) return;
     stopped=true;
+    paintMessenger?.(3);
     cancelAnimationFrame(frame);
     if(!into) {
       canvas.remove();stage?.classList.remove('show-playing','awaiting-picture','picture-revealed');
@@ -543,6 +552,7 @@ function launchFinale(stage,options={}) {
   // A cold sprite sheet must be decoded before the clock starts, including for
   // a reduced-motion still. A cancelled show or superseded poster stays stopped.
   const pending=acts.map(([id])=>PARTS[id].prepare?.(viewFor(id))).filter(Boolean);
+  if(messenger) pending.push(prepareMessenger());
   if(e.has('hats') && acts.some(([id])=>isVisitor(id))) pending.push(prepareShow(['hat']));
   if(review && e.badgeImage) pending.push(e.badgeImage.decode());
   let ready;

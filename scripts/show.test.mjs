@@ -20,10 +20,18 @@ const copy=p=>normalise(JSON.parse(JSON.stringify(p)));
 test('regular rewards give one earned sticker its own three seconds, even with a full album', async () => {
   const {planReward,planShow,rewardSticker}=await import('../dist/finale.js');
   const picks=SHOW.map(s=>s.id);
-  assert.equal(rewardSticker([],0),undefined);
-  assert.deepEqual([0,1,2,3].map(turn=>rewardSticker(['flowers','bunnies'],turn)),['flowers','bunnies','flowers','bunnies']);
+  const {MESSENGER}=await import('../dist/meadow-messenger.js');
+  assert.equal(rewardSticker([],0),MESSENGER);
+  assert.deepEqual([0,1,2,3,4,5].map(turn=>rewardSticker(['flowers','bunnies'],turn)),['flowers',MESSENGER,'bunnies','flowers',MESSENGER,'bunnies']);
   const visited=new Set(Array.from({length:400},(_,turn)=>rewardSticker(picks,turn)));
+  assert(visited.delete(MESSENGER));
   assert.deepEqual(visited,new Set(picks));
+  for(const [letters,stars] of [[0,4],[3,5],[4,0]]) {
+    const {acts,hit,total}=planReward({sticker:MESSENGER,picks,letters,stars});
+    assert.equal(total-hit,3);
+    assert(acts.every(([id])=>['letters','reveal','tally'].includes(id)));
+    assert.equal(acts.some(([id])=>id==='tally'),stars>0);
+  }
   for(const sticker of visited) {
     const solo=planShow({picks,alone:sticker}).acts;
     assert(solo.length,sticker+' has a solo animation');

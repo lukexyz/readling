@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tiny Stories · Readling</title>
+  <link rel="icon" href="./favicon.ico"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./tiny-stories.css">
+  <script src="./tiny-stories.js" defer></script>
+</head>
+<body class="story-room">
+  <header class="story-mast"><a href="./"><img src="./apple-touch-icon.png" alt="" width="34" height="34">Readling</a>
+    <button id="open-album" type="button">Open an album…</button><input id="album-file" type="file" accept=".json,application/json" hidden></header>
+  <main class="story-desk">
+    <div class="story-heading"><h1>Tiny Stories</h1><p id="source"></p></div>
+    <article class="storybook" aria-label="Story page">
+      <div class="story-leaf">
+        <div class="story-plate" id="plate" aria-label="Hidden picture">
+          <div class="illustrations" id="pictures" hidden></div>
+          <div class="closed-plate" id="cover"><img src="./assets/album.webp" alt=""><span>Read it, then peek inside.</span></div>
+        </div>
+        <h2 id="sentence" aria-live="polite"></h2>
+        <div class="story-actions"><button type="button" class="btn secondary" id="listen">Hear the story</button>
+          <button type="button" class="btn primary" id="reveal" aria-expanded="false" aria-controls="pictures">Open the picture</button></div>
+      </div>
+      <nav class="story-nav" aria-label="Story pages"><button type="button" id="prev" aria-label="Previous story">←</button><span id="page"></span><button type="button" id="next" aria-label="Next story">→</button></nav>
+    </article>
+    <p id="story-status" role="status"></p>
+  </main>
+</body></html>

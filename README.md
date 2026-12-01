@@ -2,6 +2,8 @@
 
 Serve `dist/` with any static web server. Progress, drawings and earned cards are saved in the player's browser. A grown-up can also sign in with Google to keep a copy in their account, once that is set up as described below.
 
+The logo switches between Readling and Numberling. The public maths game lives at `/numberling/` and keeps its own album. Families moving from the original Numberling address can use **My album → Move this album** to transfer a copy. To update the maths game here, copy the Numberling project's `dist/` into `dist/numberling/` before building Readling. Only browser assets belong in that directory.
+
 ## The word collection
 
 [`dist/words.toml`](dist/words.toml) is the editable catalogue. The browser, tests, audio studio and publisher all read it. There are 400 words in 12 stages. Find the original twelve to open Stage 2, then eight different core words in each stage to open the next (or all its core words if there are fewer than eight). A rewrite, memory round or bonus find does not advance that count. Discovery offers core words in the newest open stage first. Every open page keeps its core and bonus discovery buttons while matching words remain. Class sounds apply to every new find.

@@ -124,12 +124,12 @@ test('memory attributes a team hint to sh and aligns unequal lengths without mar
   const p=fullStarter();for(const w of ['ship','shop','chip'])find(p,w);
   const prior=structuredClone(p.sounds.s), t=time+DAY;
   assert(!recordRead(p,'ship',{asked:['sh']},t));
-  assert.deepEqual(p.sounds.s,prior);assert.equal(p.sounds.sh.wrong,1);
+  assert.deepEqual(p.sounds.s,prior);assert.equal(p.sounds.sh.hinted,1);
   recordRead(p,'ship',{picked:'shop'},t+1);
-  assert.equal(p.sounds.i.wrong,1);assert.equal(p.sounds.sh.wrong,1);
+  assert.equal(p.sounds.i.wrong,1);assert.equal(p.sounds.sh.hinted,1);
   assert(swapPairs(p).some(pair=>pair.includes('ship') && pair.includes('chip')));
   assert(!swapPairs(p).some(pair=>pair.includes('ship') && pair.includes('pig')));
-  const copy=mergeAlbum(newProfile(),normalise(p));assert.equal(copy.sounds.sh.wrong,1);
+  const copy=mergeAlbum(newProfile(),normalise(p));assert.equal(copy.sounds.sh.hinted,1);
   assert(reviewQueue(copy,t+180000).every(w=>copy.cards[w]));
   // A longer choice sharing all the target sounds is still a wrong first answer.
   const long=fullStarter();while(!long.cards.stamp)find(long,findNext(long));

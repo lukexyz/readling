@@ -9,6 +9,7 @@ import {voiceFiles} from './assets/audio/narrator/catalogue.js';
 import {SOUNDS,displaySound} from './phonics.js';
 import {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, BADGES_PER_STAGE, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, dueWords, reviewQueue, pictureChoices, recordRead, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData} from './game.js';
 import {cloud} from './cloud.js';
+import {createGamePicker} from './game-picker.js';
 const $ = (selector, root=document)=>root.querySelector(selector);
 const main=$('#main');
 const dialog=$('#dialog');
@@ -18,6 +19,7 @@ const currentRelease=document.querySelector('meta[name="readling-release"]')?.co
 let checkingRelease=false;
 let updateReady=false;
 const practice=createPracticeTimer(announce,isReadingWord);
+const gamePicker=createGamePicker('readling',()=>go('home'));
 const compactShelf=matchMedia('(max-width:590px), (orientation:landscape) and (max-height:520px)');
 const sound = new Audio();
 sound.preload='auto';
@@ -28,7 +30,9 @@ let shelfOpen=!compactShelf.matches;
 let view='';
 let lastFound=null;
 let round=null;
-let warm=false;
+const warmupKey='readling.warmup-finds';
+let warmupFinds=null;
+try {warmupFinds=sessionStorage.getItem(warmupKey);} catch { /* A round can still finish in memory. */ }
 let swap=null;
 let chosenSticker=null;
 let lastRoute='';
@@ -51,7 +55,6 @@ let starsHeld=0;
 let rewardSequence=0;
 let encores=0;
 let stickerCards=null;
-let showPicks=null;
 let trial=null;
 let trialRosette=false;
 let trialTimeline=true;
@@ -212,7 +215,7 @@ function isReadingWord() {
 }
 function primaryAction() {
   // Cards that are due come before a new word. One finished round is enough until her next find.
-  if(profile.settings.memoryFirst && !warm && dueWords(profile).length) return 'start-round';
+  if(profile.settings.memoryFirst && warmupFinds!==String(count()) && dueWords(profile).length) return 'start-round';
   if(eligibleLesson() || findNext(profile)) return 'discover';
   return count()>1 ? 'review' : 'parents';
 }
@@ -278,18 +281,20 @@ function render({offerSticker=false}={}) {
 }
 function drawHeader() {
   const timerFocused=document.activeElement===practice.button;
+  const pickerFocus=gamePicker.contains(document.activeElement)?document.activeElement:null;
   const tabs=[['home','compass','Play'],['album','album','My Album'],['review','memory','Memory']];
   const active=['round','review','swap'].includes(view)?'review':['album','scene','stickers'].includes(view)?'album':'home';
   $('#masthead').innerHTML=`<div class="wrap mast-row">
-    <button class="brand" data-act="home" aria-label="Readling home"><img src="./assets/readling.svg" alt="" width="40" height="40"><span>Readling</span></button>
     <nav class="tabs" aria-label="Game pages">${tabs.map(([route,sym,text])=>`<button class="tab ${active===route?'selected':''}" ${active===route?'aria-current="page"':''} data-act="${route}">${icon(sym,18)}<span>${text}</span></button>`).join('')}</nav>
     <div class="mast-end"><details class="badge-menu" id="stage-progress"><summary class="stars" aria-label="${visibleStars()} stars, my badges">${icon('star',21)} <b>${visibleStars()}</b><span class="star-label"> stars</span><span class="badge-caret" aria-hidden="true"></span></summary>
     ${badgePocket()}</details>
     <span class="mast-rule"></span><button class="parents-link" data-act="parents" aria-label="Grown-ups and settings">${icon('gear',20)}<span>Grown-ups</span></button></div>
   </div>`;
+  $('#masthead .mast-row').prepend(gamePicker);
   $('#masthead .mast-end').prepend(practice.button);
   practice.refresh();
   if(timerFocused) practice.button.focus({preventScroll:true});
+  if(pickerFocus) pickerFocus.focus({preventScroll:true});
 }
 function drawShelf() {
   const shelf=$('#shelf');
@@ -326,11 +331,12 @@ function googleButton() {
     <path fill="none" d="M0 0h48v48H0z"></path></svg></span><span class="gsi-material-button-contents">Sign in with Google</span></span></button>`;
 }
 function stamp(inside, kind='', marker='') {return `<span class="stamp ${kind}"><span class="stamp-face">${inside}</span>${marker}</span>`;}
+function familiarWords(n) {return n+(n===1?' familiar word':' familiar words');}
 function homePage() {
   const n=count(), next=primaryAction(), shown=eligibleLesson()?profile.lesson.word:findNext(profile);
-  const ready=dueWords(profile).length;
-  const cta=next==='start-round'?'Play memory first':eligibleLesson()?'Continue my word':next==='parents'?'Choose sounds':next==='review'?'Play memory':n?'Next word!':'Start exploring';
-  const heroMeta=next==='start-round'?ready+(ready===1?' card':' cards')+' ready to revisit':shown?stageLabel(shown):n===WORDS.length?'Every word discovered':'Woodland word collection';
+  const ready=reviewQueue(profile).length;
+  const cta=next==='start-round'?'Start warm-up':eligibleLesson()?'Continue my word':next==='parents'?'Choose sounds':next==='review'?'Play memory':n?'Next word!':'Start exploring';
+  const heroMeta=next==='start-round'?familiarWords(ready)+(shown?', then a new find':' to revisit'):shown?stageLabel(shown):n===WORDS.length?'Every word discovered':'Woodland word collection';
   return `<section class="hero">
     <img class="hero-art" src="./assets/hero.webp" alt="A rabbit reading under an oak tree in the moonlit woods" fetchpriority="high">
     <div class="hero-content"><div class="hero-kicker">${icon('compass',17)}<span>${heroMeta}</span></div>
@@ -342,7 +348,7 @@ function homePage() {
   <div class="section-heading"><h2>Your field kit</h2>${currentBadgeButton()}</div>
   <section class="kit-grid" aria-label="More ways to play">
     <button class="kit album-kit" data-act="album"><img src="./assets/album.webp" alt=""><span class="kit-copy"><strong>My word album</strong><span>Your book of woodland finds.</span><small>${n} of ${WORDS.length} collected</small></span><span class="circle-arrow">${icon('arrow',19)}</span></button>
-    <button class="kit memory-kit" data-act="review"><img src="./assets/memory.webp" alt=""><span class="kit-copy"><strong>Memory game</strong><span>Turn a card and read it again.</span><small>${ready?ready+' ready to revisit':n>1?'Play with your words':n?'Find one more word to play':'Uses your collected words'}</small></span><span class="circle-arrow">${icon('arrow',19)}</span></button>
+    <button class="kit memory-kit" data-act="review"><img src="./assets/memory.webp" alt=""><span class="kit-copy"><strong>Memory game</strong><span>Turn a card and read it again.</span><small>${ready?familiarWords(ready)+' to revisit':n?'Find one more word to play':'Uses your collected words'}</small></span><span class="circle-arrow">${icon('arrow',19)}</span></button>
   </section>`;
 }
 const escapeText=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -430,11 +436,15 @@ function lessonPage() {
     <div class="actions centre">${previousLetter}${action('Blend with me','blend-help','sound','secondary')}${action('Reveal my word','reveal','spark')}</div>
     </section>`;
   const c=l.word[l.i];
+  const team=u.letters.replace('_','…');
+  const writingHint=u.letters.includes('_') && l.i===u.positions.at(-1)
+    ? `Finish the <b>${team}</b> team.`
+    : u.positions.length>1?`<b>${team}</b> makes one sound. Trace the <b>${c}</b>.`:'';
   const paths=forms[c];
   const dot=paths[0].match(/^M(\d+) (\d+)/);
   const tracingColumns=Array.from(l.word,(_,j)=>j===l.i?'minmax(var(--trace-min),1fr)':'minmax(0,1fr)').join(' ');
   return top+`<section class="activity lesson-activity">
-    <div class="activity-heading"><div class="kicker">${icon('pen',16)} Sound ${current+1} of ${units.length}</div><h1>Sound &amp; write</h1>${u.positions.length>1?`<p><b>${u.letters.replace('_','…')}</b> makes one sound. Trace the <b>${c}</b>.</p>`:''}</div>
+    <div class="activity-heading"><div class="kicker">${icon('pen',16)} Letter ${l.i+1} of ${total}</div><h1>Sound &amp; write</h1>${writingHint?`<p>${writingHint}</p>`:''}</div>
     <div class="lesson-grid ${total>3?'long-word':''}" style="--letters:${total};--tracing-columns:${tracingColumns}"><div class="task-label"><div class="instruction-title"><span class="step-token">1</span><h2>Say the sound</h2></div>
       <button class="btn secondary" data-act="letter-help">${icon('sound',19)} Hear sound</button></div>
       ${wordPrint(l.word,current,{cls:'copy-word'})}
@@ -468,7 +478,7 @@ function foundPage(word) {
       ${fresh?`<div class="reward">${icon('star',17)} +5 stars ${lvl?`<span>· Level ${getLevel(profile)}!</span>`:''}</div>`:''}
       ${lvl&&count()===3?'<p class="unlock-note">Your story clearing is open. Play with your finds in the album.</p>':''}
       ${fresh?badgeAward(word,lastFound):''}</div>
-      <div class="actions centre">${profile.settings.sparkles?stickerButton()+action('Encore!','encore','spark','gold'):''}${next==='start-round'?action('Play memory first',next):next==='discover'?action('Next word!',next):action('Play memory','review')}</div>
+      <div class="actions centre">${profile.settings.sparkles?stickerButton()+action('Encore!','encore','spark','gold'):''}${next==='start-round'?action('Start warm-up',next):next==='discover'?action('Next word!',next):action('Play memory','review')}</div>
       </section>`;
 }
 function inkLabel(word) {
@@ -482,7 +492,7 @@ function albumPage() {
   const stages=stageProgress(profile), latest=stages.filter(s=>s.open).at(-1).stage;
   return `<div class="page-top">${back()}<span class="level">${icon('album',17)} ${n} / ${WORDS.length} collected</span></div>
     <div class="album-head"><div><h1>My word album</h1><p>${n?'Tap a find to hear its word and see your writing.':'Each word you discover earns a place on these pages.'}</p></div>
-    <div class="actions">${action('My Stickers','stickers','spark','secondary')}${next==='start-round'?action('Play memory first',next,'play'):next==='discover'?action(n?'Next word!':'Find my first word','discover','play'):''}</div></div>
+    <div class="actions">${action('My Stickers','stickers','spark','secondary')}${next==='start-round'?action('Start warm-up',next,'play'):next==='discover'?action(n?'Next word!':'Find my first word','discover','play'):''}</div></div>
     ${stages.map((progress,i)=>{
       const {stage,open,found}=progress;
       const got=stage.entries.filter(e=>profile.cards[e.word]).length, previous=STAGES[i-1];
@@ -513,12 +523,12 @@ function stickersPage() {
       `<section class="sticker-empty"><img src="./assets/album.webp" width="128" height="128" alt=""><h2>Your first sticker goes here</h2><p>${emptyHint}</p></section>`}`;
 }
 function reviewPage() {
-  const n=count(), due=dueWords(profile).length, deal=Math.min(4,due||n), next=primaryAction();
+  const n=count(), deal=reviewQueue(profile).length, next=primaryAction();
   const pairs=swapPairs(profile);
   return `<div class="page-top">${back()}<span class="level">${icon('memory',17)} ${n} ${n===1?'card':'cards'}</span></div>
     <section class="review-intro activity"><img class="mode-art" src="./assets/memory.webp" alt="">
       <h1>Memory game</h1><p>${n>1?'Say the word on a card, turn it over, then tap its picture.':n?'Memory needs two words. Find one more to play.':'Find a word in the woods to make your first memory card.'}</p>
-      ${n>1?`<div class="round-meta">${icon('repeat',16)} ${due?due+' ready to revisit':'A practice round'} · Up to ${deal} ${deal===1?'card':'cards'}</div>`:''}
+      ${n>1?`<div class="round-meta">${icon('repeat',16)} ${familiarWords(deal)} this round</div>`:''}
       ${n>1?action('Play a round','start-round','play'):action(next==='parents'?'Choose class sounds':n?'Next word!':'Find my first word',next,'play')}
     </section>
     ${pairs.length?`<button class="mode-row" data-act="start-swap">${icon('pen',26)}<span><strong>Sound swap</strong><small>Change one sound to make a new word.</small></span>${icon('arrow',21)}</button>`:''}`;
@@ -560,11 +570,16 @@ function roundPage() {
     <div class="actions centre">${action('Read with me','review-help','sound','secondary')}${action('Turn my card','flip','flip')}</div></section>`;
 }
 function scenePage() {
+  const recent=Object.keys(profile.cards).sort((a,b)=>profile.cards[b].found-profile.cards[a].found);
+  function piece(w) {
+    return `<button class="piece-pick ${chosenSticker===w?'chosen':''}" data-act="choose-piece" data-word="${w}" aria-pressed="${chosenSticker===w}">${wordImage(w)}${w}</button>`;
+  }
   return `<div class="page-top">${back('album','Back to my album')}</div><div class="album-head"><div><h1>Story clearing</h1><p>Choose a find, then tap the clearing to place it. Drag it to move it.</p></div></div>
     <div id="clearing" class="clearing" role="group" aria-label="Place a word here" tabindex="0">
     <div class="horizon" aria-hidden="true"></div>${profile.scene.map((s,i)=>`<button class="scene-piece" aria-label="Move ${s.word}" data-piece="${i}" style="left:${s.x}%;top:${s.y}%">${wordImage(s.word)}</button>`).join('')}</div>
-    <div class="scene-tools">${WORDS.filter(w=>profile.cards[w]).map(w=>`<button class="piece-pick ${chosenSticker===w?'chosen':''}" data-act="choose-piece" data-word="${w}" aria-pressed="${chosenSticker===w}">${wordImage(w)}${w}</button>`).join('')}
-    <button class="undo-piece" data-act="undo-piece" ${profile.scene.length?'':'disabled'}>${icon('repeat',18)} Undo last find</button></div>`;
+    <div class="scene-tools" aria-label="Recent finds" role="group">${recent.slice(0,8).map(piece).join('')}
+    <button class="undo-piece" data-act="undo-piece" ${profile.scene.length?'':'disabled'}>${icon('repeat',18)} Undo last find</button></div>
+    ${recent.length>8?`<details class="scene-library"><summary>More finds (${recent.length-8})</summary><div class="scene-tools">${recent.slice(8).sort().map(piece).join('')}</div></details>`:''}`;
 }
 function swapPage() {
   if(!swap) newSwap();
@@ -682,14 +697,15 @@ function openDialog(html, label, opener=document.activeElement) {
   dialog.setAttribute('aria-labelledby','dialog-title');
   if(!dialog.open) dialog.showModal();
 }
+const readLabels={independent:'Read independently',hint:'Read with a hint',retry:'Tried again'};
 function soundProgress() {
   const now=Date.now(), sounds=Object.keys(profile.sounds).sort();
   return `<details class="parent-details"><summary>Sound progress (${sounds.length} of ${CLASS_SOUNDS.length})</summary>
     ${sounds.length?`<ul>${sounds.map(c=>{
       const s=profile.sounds[c], wait=s.due-now, days=Math.round(wait/DAY);
-      return `<li><strong>${c}</strong><span>${s.right} unaided · ${s.wrong} ${s.wrong===1?'slip':'slips'} · ${wait<=0?'ready now':wait<DAY/2?'back soon':'back in '+days+(days===1?' day':' days')}</span></li>`;
+      return `<li><strong>${c}</strong><span>${s.right} independent · ${s.hinted} with a hint · ${s.wrong} tried again${s.earlier?' · '+s.earlier+' earlier assisted':''} · ${wait<=0?'ready now':wait<DAY/2?'back soon':'back in '+days+(days===1?' day':' days')}</span></li>`;
     }).join('')}</ul>`:'<p>The sounds in her first word will appear here.</p>'}
-    <p>Memory needs two words. A new word comes back after two minutes. She reads the card, turns it, then taps its picture among look-alikes from her album. Only her first tap counts. When it is right with no hints, each sound in the word that was due rests for one day, then three, seven, fourteen and thirty. A wrong picture or a tap on the sound shelf is a slip. Those sounds return in two minutes, in the missed word and in another word that uses them when she has one.</p></details>`;
+    <p>Memory needs two words. A new word comes back after two minutes. She reads the card, turns it, then taps its picture among look-alikes from her album. Only her first tap counts. When it is right with no hints, each sound in the word that was due rests for one day, then three, seven, fourteen and thirty. A sound hint or a missed sound brings that sound back for practice in two minutes. Earlier assisted totals combine hints and retries from older albums.</p></details>`;
 }
 function accountRow() {
   if(!cloud.on) return '<p class="dialog-intro">Progress is saved in this browser. You can take a copy to her other tablet below.</p>';
@@ -719,13 +735,14 @@ function parents() {
     <label class="setting-line"><span>Celebration show</span><input type="checkbox" data-setting="sparkles" ${profile.settings.sparkles?'checked':''}></label>
     <label class="setting-line"><span>Music in her show</span><input type="checkbox" data-setting="fanfare" ${profile.settings.fanfare?'checked':''}></label>
     <label class="setting-line"><span>Memory cards before a new word</span><input type="checkbox" data-setting="memoryFirst" ${profile.settings.memoryFirst?'checked':''}></label></fieldset>
-    <fieldset><legend>Her celebration show</legend><p>She has collected ${profile.show.picks.length} of ${SHOW.length} stickers. One takes a turn in the meadow after each word or memory round. Her first find or memory round earns a choice of two stickers, and every second one after that earns another.</p>
+    <fieldset><legend>Her celebration show</legend><p>She has collected ${profile.show.picks.length} of ${SHOW.length} stickers. The meadow messenger visits on her first reward and every third turn. Her stickers take the turns in between. Her first find or memory round earns a choice of two stickers, and every second one after that earns another.</p>
     <div class="actions">${action('Play her show','play-show','','secondary')}${action('Try out the show','trial','','secondary')}<a class="btn secondary" href="./celebrations.html">Celebration gallery</a></div></fieldset>
     <fieldset><legend>Sounds covered in class</legend><p>Choose the sounds she has met. New words use only these sounds.</p>
     <div class="sound-checks">${CLASS_SOUNDS.map(c=>`<label title="As in ${SOUNDS[c].example}"><input type="checkbox" data-class-sound="${c}" ${profile.settings.sounds.includes(c)?'checked':''}><span>${displaySound(c)}</span></label>`).join('')}</div>
     <small id="available-count">${availableWords(profile).length} words match in open stages</small></fieldset>
     <details class="parent-details"><summary>Word progress (${count()} of ${WORDS.length})</summary>
-    ${count()?`<ul>${WORDS.filter(w=>profile.cards[w]).map(w=>{const c=profile.cards[w];return `<li><strong>${w}</strong><span>${c.reviews} ${c.reviews===1?'review':'reviews'} · ${c.assisted?'Practised with help':'No hint recorded'}</span></li>`;}).join('')}</ul>`:
+    <p>${dueWords(profile).length} ready to revisit. Each warm-up has up to four words.</p>
+    ${count()?`<ul>${WORDS.filter(w=>profile.cards[w]).map(w=>{const c=profile.cards[w];return `<li><strong>${w}</strong><span>${c.reviews} ${c.reviews===1?'review':'reviews'} · ${readLabels[c.lastRead] || (c.assisted?'Practised with help':c.reviews?'Read independently':'Discovered')}</span></li>`;}).join('')}</ul>`:
     '<p>Her first discovery will appear here.</p>'}</details>
     ${soundProgress()}
     <fieldset><legend>Move an album</legend><p>Download a copy here, open this Site on the other tablet and import it there. Importing combines the two collections.</p>
@@ -825,14 +842,13 @@ function dispatch(act,el) {
       if(act==='previous-sound') l.ink[target]=[];
       stopSound();l.i=target;save();render();
       if(l.i===l.word.length) {afterNavigate();narrate('blend-word');}
-      else {$('#inkpad').focus({preventScroll:true});announce(`Write ${l.word[l.i]}. Sound ${unitAt(l.word,l.i)+1}.`);}
+      else {$('#inkpad').focus({preventScroll:true});announce(`Write ${l.word[l.i]}. Letter ${l.i+1} of ${l.word.length}.`);}
       break;
     }
     case 'blend-help':guideBlend();break;
     case 'reveal':{
       const found=collect(profile); if(!found) break;
       practice.wordRead();
-      if(found.fresh) warm=false;
       lastFound=found;save();go('found/'+found.word,{offerSticker:found.fresh});
       // Her show says the word when the picture appears. Without the show she hears it straight away.
       if(!$('.victory')) playClip('words',found.word);
@@ -847,8 +863,7 @@ function dispatch(act,el) {
       save();encores++;
       stickerPicker.close();
       showStickerHeading(SHOW.find(s=>s.id===id).name);
-      const picked=celebrate({word:pageWord(),alone:id,keepStill:true});
-      if(!picked && id==='music') playFanfare();
+      celebrate({word:pageWord(),alone:id,keepStill:true});
       break;
     }
     case 'play-show':previewShow({});break;
@@ -898,7 +913,11 @@ function dispatch(act,el) {
     case 'next-card':{
       if(!round?.solved) break;
       stopSound();round.i++;
-      if(round.i<round.words.length) dealCard(); else {warm=true;finishTask(profile);save();}
+      if(round.i<round.words.length) dealCard(); else {
+        warmupFinds=String(count());
+        try {sessionStorage.setItem(warmupKey,warmupFinds);} catch { /* Keep the current session playable. */ }
+        finishTask(profile);save();
+      }
       render();main.focus({preventScroll:true});
       if(round.i===round.words.length) {
         const intro=narrate('round-done'), starCards=[...round.pending];
@@ -916,7 +935,13 @@ function dispatch(act,el) {
       else {playClip('letters',el.dataset.choice);announce('Listen again and try another letter.');el.classList.add('try-again');}
       break;
     }
-    case 'choose-piece':chosenSticker=el.dataset.word;render();playClip('words',chosenSticker);break;
+    case 'choose-piece':{
+      chosenSticker=el.dataset.word;render();
+      const board=$('#clearing');
+      board.setAttribute('aria-label',`Place ${chosenSticker} here`);
+      board.focus({preventScroll:true});board.scrollIntoView({block:'nearest',behavior:'instant'});
+      announce(`Tap the clearing to place ${chosenSticker}.`);playClip('words',chosenSticker);break;
+    }
     case 'undo-piece':profile.scene.pop();save();render();break;
     case 'export':exportAlbum();break;
     case 'import':$('#file-picker').click();break;
@@ -981,10 +1006,6 @@ function dismissOnBackdrop(modal) {
 }
 dismissOnBackdrop(dialog);
 dismissOnBackdrop(stickerPicker);
-// The music is one of the things she adds to her show, so it stays quiet until she has chosen it.
-function playFanfare() {
-  if($('.victory') && profile.settings.fanfare && (showPicks || profile.show.picks).includes('music') && !dialog.open && !document.hidden) return playClip('music','fanfare');
-}
 // The word her show is about: the find on this page, or the last card of a finished round.
 function pageWord() {
   return view==='found'?location.hash.split('/')[1]:view==='round' && round?round.words.at(-1):WORDS.find(w=>profile.cards[w]) || '';
@@ -1013,6 +1034,19 @@ function celebrate({word='',stars=0,held=false,tier=0,badgeSrc='',alone='',all=f
   const sequence=++rewardSequence;
   const turn=profile.show.tasks+encores, singleReward=!alone && !all;
   const sticker=singleReward?rewardSticker(picks,turn):alone;
+  // Music belongs to the whole collection, even when one visual sticker takes the stage.
+  const hasMusic=picks.includes('music');
+  const current=()=>sequence===rewardSequence && stage.isConnected && !document.hidden && !dialog.open;
+  function playFanfare() {
+    if(hasMusic && current() && profile.settings.fanfare) return playClip('music','fanfare');
+  }
+  async function musicAfter(spoken) {
+    const clip=playbackId;
+    if(spoken) await spoken;
+    // A tap on Hear word, a new reward or navigation takes priority over queued music.
+    if(clip===playbackId) playFanfare();
+  }
+  const speakReward=()=>spell && word?playClip('words',word):intro;
   const theatre=$('.meadow-scenery',stage);
   if(theatre && !all) theatre.outerHTML=finaleScenery(sticker?[sticker]:[]);
   if(singleReward && sticker) {
@@ -1022,7 +1056,6 @@ function celebrate({word='',stars=0,held=false,tier=0,badgeSrc='',alone='',all=f
     picks=support?[support,sticker]:[sticker];
   }else if(singleReward) picks=[];
   if(stars && profile.settings.fanfare && !document.hidden) prepareStarPiano();
-  showPicks=picks;
   const finds=WORDS.filter(w=>profile.cards[w]);
   const sounds=soundsOf(word);
   const trigger=showDue(profile)?$('[data-act="reward-stickers"]'):null;
@@ -1032,7 +1065,11 @@ function celebrate({word='',stars=0,held=false,tier=0,badgeSrc='',alone='',all=f
   const owner=starCards?round:null;
   const show=launchFinale(stage,{picks,finds,word,handwriting:profile.cards,soundCount:sounds.length,stars,starCards,tier,badgeSrc,alone,all,spell,keepStill,turn,sticker,singleReward,
     onLetter:i=>playClip('letters',sounds[i]),
-    onHit:()=>spell && word?playClip('words',word):intro,
+    onHit:()=>{
+      const spoken=speakReward();
+      if(singleReward && sticker!=='music') void musicAfter(spoken);
+      return spoken;
+    },
     onMusic:playFanfare,
     onStarLift:i=>{if(owner) main.querySelector(`[data-pending-star="${starCards[i]}"]`)?.remove();},
     onStar:i=>{
@@ -1050,12 +1087,12 @@ function celebrate({word='',stars=0,held=false,tier=0,badgeSrc='',alone='',all=f
     }});
   if(trigger) trigger.disabled=!!show;
   async function quietAudio() {
-    const current=()=>sequence===rewardSequence && stage.isConnected && !document.hidden && !dialog.open;
-    if(spell && word) await playClip('words',word);else await intro;
-    if(!current()) return;
-    await playFanfare();
+    await musicAfter(speakReward());
     if(current() && profile.settings.fanfare) for(let i=0;i<stars;i++) playStarNote(i,i*.22);
   }
+  // Music's own moving notes already cue the track. Other newly picked stickers
+  // and the reduced-motion still share the same unlocked soundtrack.
+  if(keepStill && (alone!=='music' || !show)) playFanfare();
   if(!show && !alone && !document.hidden) void quietAudio();
   // Reduced motion skips the show. Let navigation finish focusing the page first.
   if(!show && offerSticker) queueMicrotask(offer);

@@ -1,6 +1,8 @@
 import { BADGES, GAMES, NAMES, RANGES, answerChoices, meadowProgress, numberSentence, promptFor, trackNumbers } from './numbers.js';
+import {ORDERS, STALLS, marketOrder, orderMath} from './market.js';
 
 const strokes = {
+  market: '<path d="m3 10 2-6h14l2 6M3 10q2 4 4 0 2 4 5 0 2 4 5 0 2 4 4 0M5 13v7h14v-7M3 20h18M9 4l-1 6m7-6 1 6"/>',
   picnic: '<path d="M7 14c-3-1-4 2-3 4 1 2 4 3 8 2l5-1c3-1 4-4 2-6l-2-2c1-3 1-7-1-7-2 0-3 4-3 6-1-3-3-6-4-5-2 1 0 5 1 7z"/><path d="m17 14 .1 0M7 21l2-4"/>',
   lanterns: '<path d="M8 9V7a4 4 0 0 1 8 0v2M6 9h12M7 10l-1 9q0 2 2 2h8q2 0 2-2l-1-9M9 17l3-4 3 4-3 2z"/>',
   stones: '<ellipse cx="6" cy="17" rx="4" ry="2.5"/><ellipse cx="14" cy="12" rx="4" ry="2.5"/><ellipse cx="18" cy="6" rx="3.5" ry="2"/>',
@@ -52,7 +54,8 @@ function starPanel(album, progress) {
 }
 
 export function header(game, album, progress = meadowProgress(album)) {
-  document.querySelector('#game-nav').innerHTML = Object.entries(GAMES).map(([id, g]) =>
+  const tabs={market:{title:'Meadow Market',short:'Market'},...GAMES};
+  document.querySelector('#game-nav').innerHTML = Object.entries(tabs).map(([id, g]) =>
     `<a href="#${id}" data-game="${id}" aria-label="${g.title}" ${id === game ? 'aria-current="page"' : ''}>${icon(id)}<span>${g.short}</span></a>`).join('');
   const sound = document.querySelector('#sound');
   sound.innerHTML = icon(album.sound ? 'sound' : 'muted');
@@ -155,11 +158,20 @@ function successDock(r, album) {
   const reward = `<span class="earned-stars">${icon('star')} +${stars} ${stars === 1 ? 'star' : 'stars'}</span>`;
   const milestone = badge ? `<span class="new-badge">${icon(badge.icon)} ${badge.name} badge!</span>` :
     level ? `<span class="new-badge">Level ${level}!</span>` : '';
+  let next=r.game==='lanterns' && r.task.release?'Let one come out':'Play again';
+  if(r.market) {
+    const other=r.market.order.stalls.find(id=>id!==r.market.first);
+    next=r.market.step==='serve'?'Check at '+STALLS[other].place:'See my receipt';
+  }
   const picks = ['rainbow', 'chimes'].map(id =>
     `<button type="button" data-act="celebration" data-pick="${id}" class="choice">${icon(id)}${id === 'rainbow' ? 'Rainbow' : 'Chimes'}</button>`).join('');
   return `<div class="dock result-dock"><div class="result-sum"><div><small>In my album</small><strong>${sentence}</strong><div class="round-reward">${reward}${milestone}</div></div></div>
     ${album.celebration ? '<button class="soft" data-act="encore">' + icon('replay') + 'Encore</button>' : '<div class="celebration-picks"><span>Pick a celebration</span><div>' + picks + '</div></div>'}
-    <button type="button" data-act="next" class="primary">${r.game === 'lanterns' && r.task.release ? 'Let one come out' : 'Play again'} ${icon('play')}</button></div>`;
+    <button type="button" data-act="next" class="primary">${next} ${icon('play')}</button></div>`;
+}
+
+export function rangePicker(range) {
+  return `<label class="range-picker"><span>Numbers</span><select id="range" aria-label="Number range">${RANGES.map(n => `<option value="${n}" ${range===n?'selected':''}>Up to ${n}</option>`).join('')}</select></label>`;
 }
 
 function playDock(r, moving) {
@@ -187,15 +199,16 @@ export function activity(r, album, moving = false) {
   const field = game === 'picnic' ? picnicField(r) : game === 'lanterns' ? lanternField(r) : stoneField(r, moving);
   const finished = r.done && !moving;
   const help = game === 'picnic' || r.before ? 'Count with me' : game === 'lanterns' ? 'Peek together' : 'Hop with me';
-  const words = r.done && !moving ? {
+  const words = r.done && !moving && !r.market ? {
     picnic: r.task.start !== undefined ? promptFor(game,r.task,r).line : ['An empty picnic.', 'A cup for every rabbit.'][Number(r.task.n > 0)],
     lanterns: `${r.find.part} in the lantern and ${r.task.n - r.find.part} under the leaf.`,
     stones: `Rabbit landed on ${NAMES[r.task.n]}!`
   }[game] : promptFor(game, r.task, r).line;
   return `<section class="activity ${game}" aria-label="${GAMES[game].title}">
+    ${r.market?`<div class="market-thread">${icon('market')}<span>${r.market.order.title}</span><b>${r.market.step==='serve'?'First job':'Checking stall'} · ${r.market.step==='serve'?'1':'2'} of 2</b>${r.market.step==='serve'&&!r.done?'<button type="button" data-act="change-job">Change job</button>':''}</div>`:''}
     <div class="activity-head">
       <h1 id="title" tabindex="-1">${GAMES[game].title}</h1>
-      <label class="range-picker"><span>Numbers</span><select id="range" aria-label="Number range">${RANGES.map(n => `<option value="${n}" ${album.range === n ? 'selected' : ''}>Up to ${n}</option>`).join('')}</select></label>
+      ${rangePicker(album.range)}
       <div class="question"><button type="button" class="hear" data-act="hear" aria-label="Hear the question" title="Hear the question">${icon('sound')}</button><p>${words}</p></div>
       ${!r.done ? `<button type="button" id="hint" class="help" data-act="hint">${icon('hint')}${help}</button>` : ''}
     </div>
@@ -227,6 +240,21 @@ function keepsake(f) {
   return `<article class="keepsake ${f.game}"><div class="keepsake-art" aria-hidden="true">${art}</div><strong>${numberSentence(f)}</strong><span>${caption}</span></article>`;
 }
 
+function marketReceipts(album) {
+  const current=album.market[album.range];
+  if(!current.filled) return '';
+  const count=Math.min(ORDERS.length,current.filled);
+  const receipts=Array.from({length:count},(_,i)=>{
+    const order=marketOrder({filled:count-i-1,phase:'choose'},album.range);
+    const stalls=order.stalls.map(id=>STALLS[id].label).join(' and ');
+    return `<li><span><strong>${order.title}</strong><small>${stalls}</small></span><b>${orderMath(order,true)}</b></li>`;
+  });
+  const own=current.filled-count;
+  return `<details class="with-grownups"><summary>My market receipts · ${current.filled}</summary>
+    ${own?`<p>${own} ${own===1?'order of my own':'orders of my own'} filled.</p>`:''}
+    <ul class="receipt-book">${receipts.join('')}</ul></details>`;
+}
+
 export function albumPage(album, number) {
   const finds = Object.values(album.finds);
   const lastPage = Math.max(album.range, number, ...finds.map(f => f.n));
@@ -242,7 +270,7 @@ export function albumPage(album, number) {
     <div class="album-leaf"><h3>Ways to make ${NAMES[number]}</h3>
     ${selected.length ? '<div class="keepsakes">' + selected.map(keepsake).join('') + '</div>' : '<p class="empty">Your first find for this number will go here.</p>'}
     <button type="button" class="soft" data-act="play-number" data-value="${number}">${icon('picnic')}Make ${NAMES[number]} at the picnic</button></div>
-    ${celebrations}<details class="with-grownups"><summary>Try it away from the screen</summary><p>${together}</p><p class="local-note">This album saves in this browser on this device.</p></details>
+    ${marketReceipts(album)}${celebrations}<details class="with-grownups"><summary>Try it away from the screen</summary><p>${together}</p><p class="local-note">This album saves in this browser on this device.</p></details>
     <details class="with-grownups" id="move-album"><summary>Move this album</summary>
       <p>Save a copy here, then open it in Numberling on the other device or web address.</p>
       <div class="book-picks"><button type="button" class="soft" data-act="save-album-file">Save a copy</button>

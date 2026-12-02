@@ -1,3 +1,5 @@
+import {assignedStall, freshMarket, laterMarket, marketOrder, orderKey, readMarket, stallPrompt, stallTask} from './market.js';
+
 export const NAMES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
   'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 export const RANGES = [5, 10, 20];
@@ -78,7 +80,19 @@ export function skillKey(game, task) {
 export function blankAlbum() {
   const gameCounts = () => ({picnic: 0, lanterns: 0, stones: 0});
   return {version: 1, range: 10, sound: true, celebration: '', plays: gameCounts(),
-    turns: Object.fromEntries(RANGES.map(limit => [limit, gameCounts()])), skills: {}, finds: {}};
+    turns: Object.fromEntries(RANGES.map(limit => [limit, gameCounts()])), skills: {}, finds: {},
+    market: Object.fromEntries(RANGES.map(limit => [limit,freshMarket()]))};
+}
+
+// Market orders include combinations outside the free-play decks, including
+// orders a child makes. Validate the numbers and the kind of puzzle on import.
+function validSkill(key) {
+  const [game,end,begin,variant,...extra]=key.split('-');
+  const validNumber=s=>wholeNumber(Number(s)) && String(Number(s))===s;
+  if(extra.length || !Object.hasOwn(GAMES,game) || !validNumber(end)) return false;
+  if(begin===undefined) return game==='picnic';
+  if(!validNumber(begin) || (variant!==undefined && !(game==='stones' && variant==='hops'))) return false;
+  return game==='lanterns'?Number(begin)<=Number(end):game!=='stones'||Math.abs(Number(end)-Number(begin))<=5;
 }
 
 export function findKey(find) {
@@ -91,19 +105,16 @@ export function readAlbum(raw) {
   if (RANGES.includes(raw.range)) album.range = raw.range;
   album.sound = raw.sound !== false;
   if (['rainbow', 'chimes'].includes(raw.celebration)) album.celebration = raw.celebration;
+  for (const limit of RANGES) album.market[limit]=readMarket(raw.market?.[limit],limit);
   for (const game of Object.keys(GAMES)) {
     album.plays[game] = count(raw.plays?.[game]);
     for (const limit of RANGES) {
       album.turns[limit][game] = count(raw.turns?.[limit]?.[game] ?? (limit === 5 && !raw.turns ? raw.plays?.[game] : 0));
     }
-    const tasks = RANGES.flatMap(limit => DECKS[limit][game]);
-    if (game === 'picnic') tasks.push(...NAMES.map((_, n) => ({n})));
-    for (const task of tasks) {
-      const key = skillKey(game, task);
-      const previous = raw.skills?.[key];
-      if (previous && count(previous.seen)) {
-        album.skills[key] = {seen: count(previous.seen), due: count(previous.due), streak: count(previous.streak)};
-      }
+  }
+  for (const [key,previous] of Object.entries(raw.skills ?? {})) {
+    if (validSkill(key) && previous && count(previous.seen)) {
+      album.skills[key] = {seen:count(previous.seen), due:count(previous.due), streak:count(previous.streak)};
     }
   }
   for (const f of Object.values(raw.finds ?? {})) {
@@ -130,8 +141,12 @@ export function importNumberAlbum(current, file) {
     throw new Error('Choose a Numberling album file.');
   }
   const incoming = readAlbum(raw);
-  if (!meadowProgress(current).solved) return incoming;
+  if (!meadowProgress(current).solved) {
+    for(const limit of RANGES) incoming.market[limit]=laterMarket(incoming.market[limit],current.market[limit]);
+    return incoming;
+  }
   const merged = readAlbum(current);
+  for(const limit of RANGES) merged.market[limit]=laterMarket(merged.market[limit],incoming.market[limit]);
   for (const game of Object.keys(GAMES)) {
     for (const limit of RANGES) merged.turns[limit][game] = Math.max(merged.turns[limit][game], incoming.turns[limit][game]);
     const total = RANGES.reduce((sum, limit) => sum + merged.turns[limit][game], 0);
@@ -159,10 +174,24 @@ export function newRound(game, album, { now = Date.now(), number, previous, rele
   if (released) task = released;
   else if (game === 'picnic' && wholeNumber(number) && number <= range) task = {n: number};
   else if (skillKey(game, task) === previous) task = tasks[(tasks.indexOf(task) + 1) % tasks.length];
+  return roundFromTask(game, task, range, !!released);
+}
+
+function roundFromTask(game, task, range, released=false) {
   const story = game === 'picnic' && task.start !== undefined;
-  return { game, task, range, before: story || (game === 'lanterns' && range > 5 && !released), released: !!released,
+  return { game, task, range, before: story || (game === 'lanterns' && range > 5 && !released), released,
     left: story ? Math.ceil(task.start / 2) : Number(game === 'picnic' && task.n === 0),
     right: story ? Math.floor(task.start / 2) : 0, walked: 0, guess: null, helped: false, done: false };
+}
+
+export function marketRound(album) {
+  const range=album.range, m=album.market[range], order=marketOrder(m,range);
+  const game=assignedStall(m,order);
+  if(!game) return null;
+  const r=roundFromTask(game,stallTask(order,game),range);
+  if(game==='lanterns') r.before=true;
+  r.market={order,key:orderKey(m),step:m.phase,first:m.first};
+  return r;
 }
 
 export function changeCups(round, side, delta) {
@@ -237,7 +266,9 @@ export function numberSentence(find) {
 }
 
 const capital = word => word[0].toUpperCase() + word.slice(1);
-export function promptFor(game, task, {before = false, released = false, done = false} = {}) {
+export function promptFor(game, task, state = {}) {
+  if(state.market) return stallPrompt(game,task,state);
+  const {before=false,released=false,done=false}=state;
   if (game === 'picnic' && task.start !== undefined) {
     const add = task.n > task.start, amount = Math.abs(task.n - task.start);
     if (done) {

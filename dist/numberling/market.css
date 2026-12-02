@@ -1,0 +1,68 @@
+.market-home { width:100%; display:flex; flex-direction:column; gap:clamp(9px,1.8vh,20px) }
+.market-heading,.market-progress,.market-thread { display:flex; align-items:center; gap:12px }
+.market-heading { justify-content:space-between }
+.market-square {
+  flex:1; display:grid; align-content:center; justify-items:center; gap:clamp(12px,2.5vh,28px);
+  padding:clamp(14px,3vh,36px) clamp(12px,3vw,46px); border:1px solid #98a587;
+  border-radius:24px; background:#e1e8cc url('./art/meadow.webp') center 63% / cover;
+  box-shadow:0 3px 0 #d2d3bd;
+}
+.market-ticket,.order-paper { background:#fffaeaf5; color:#293d30; border:1px solid #ad9d76; box-shadow:0 3px 0 #6c70443d; text-align:center }
+.market-ticket { border-radius:14px; padding:clamp(10px,2vh,22px) clamp(14px,3vw,46px); max-width:100% }
+.market-chapter { font-weight:850; color:#725830; font-size:.93rem }
+.market-square h2 { font:clamp(26px,3.6vw,48px)/1.15 var(--display); letter-spacing:-.047em; margin:4px 0 }
+.ticket-equation,.own-equation { display:block; font-size:clamp(21px,2.5vw,32px); font-weight:850; color:#68481f; font-variant-numeric:tabular-nums }
+.market-question,.make-order>p { display:flex; justify-content:center; align-items:center; gap:8px; margin-top:6px; font-weight:730; line-height:1.3 }
+.market-stalls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:min(100%,690px); gap:clamp(10px,2.8vw,38px) }
+.market-stall { --stripe:#ae5145; --back:#eff1da; --rim:#846d46; display:flex; flex-direction:column; min-width:0; overflow:hidden; padding:0; background:#fffbef; border:2px solid var(--rim); border-radius:15px; box-shadow:0 4px 0 #715c3c88 }
+.market-stall:hover,.market-stall:focus-visible { border-color:#344e3d; box-shadow:0 4px 0 #344e3d }
+.market-stall:active { transform:translateY(2px) }
+.stall-stones { --stripe:#467c81; --back:#e9f1e7; --rim:#667e71 }
+.stall-lanterns { --stripe:#906445; --back:#394e43; --rim:#776444 }
+.stall-art { display:block; width:100%; height:clamp(80px,15.5vh,166px); position:relative; isolation:isolate; background:var(--back); overflow:hidden }
+.awning { position:absolute; inset:0 0 auto; z-index:2; height:20%; border-bottom:2px solid #5a503e66; background:repeating-linear-gradient(90deg,var(--stripe) 0 9%,#fff3d3 9% 18%); box-shadow:0 3px 5px #4f493329 }
+.stall-sill { position:absolute; bottom:0; left:0; width:100%; height:7%; background:#ac8759; border-bottom:2px solid #90734e }
+.stall-art img { position:absolute; object-fit:contain }
+.shop-rabbit { width:55%; height:73%; bottom:5%; left:9% }
+.shop-cup { width:29%; height:40%; bottom:7%; right:11% }
+.shop-rock { width:30%; height:24%; right:12%; bottom:6% }
+.shop-rock.small { width:25%; bottom:5%; right:51% }
+.shop-hare { width:48%; height:63%; left:19%; bottom:20% }
+.shop-leaf { width:39%; height:60%; bottom:5%; right:10%; transform:rotate(7deg) }
+.shop-lantern { position:absolute; bottom:8%; left:17%; width:29%; height:56%; border:2px solid #e8d49a; border-radius:10% 10% 28% 28%; background:#e4efc938 }
+.shop-lantern::before { content:""; position:absolute; bottom:100%; left:25%; width:50%; height:24%; border:2px solid #dcc58f; border-bottom:0; border-radius:60% 60% 0 0 }
+.shop-lantern i { position:absolute; border-radius:100%; background:#ffe29a; box-shadow:0 0 9px #ffc448; width:13%; height:12%; top:29%; left:25% }
+.shop-lantern i:nth-child(2){top:63%;left:43%}.shop-lantern i:nth-child(3){top:37%;left:68%}
+.stall-label { flex:1; align-self:stretch; padding:9px 5px; display:grid; align-content:center; line-height:1.18; gap:3px }
+.stall-label strong { font:clamp(17px,2.05vw,28px)/1.12 var(--display); letter-spacing:-.035em }
+.stall-label small { font-size:.86rem; color:var(--quiet) }
+.market-progress { color:#485c48; font-size:.94rem; font-weight:750; flex-wrap:wrap }
+.market-progress span:first-child,.market-thread { display:flex; align-items:center; gap:7px }
+.market-progress progress { max-width:180px; height:9px; accent-color:#54815d; flex:1; min-width:32px }
+.market-progress span:last-child { margin-left:auto }
+.market-thread { flex-wrap:wrap; min-height:28px; font-size:.91rem; color:var(--quiet); line-height:1.2 }
+.market-thread b { border-left:1px solid var(--line); padding-left:8px; font-size:.86rem }
+.market-thread button { margin-left:auto; background:transparent; text-decoration:underline; text-underline-offset:3px; min-height:36px }
+.order-paper { width:min(100%,540px); border-radius:18px; padding:clamp(16px,4vh,46px) clamp(12px,4vw,46px); outline:1px dashed #c6b48a; outline-offset:-7px }
+.receipt-seal { margin:0 auto 8px; display:grid; place-items:center; width:52px; height:52px; border:2px solid #618b6a; border-radius:50%; color:#365841; background:#e0ebcb }
+.receipt-seal .icon { width:30px; height:30px }
+.receipt-stamps,.order-fields { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:16px 0 }
+.receipt-stamps span { display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border:1px dashed #728c71; border-radius:8px; font-weight:800 }
+.order-fields label { display:grid; text-align:left; gap:3px; font-weight:800; font-size:.92rem }
+.order-fields select { background:#fffdf4; color:var(--ink); font:inherit; border:1px solid #a3ac90; border-radius:8px; min-height:44px; padding:4px 6px }
+.order-paper .primary { margin:10px auto 0; white-space:normal }
+.receipt-book { list-style:none; margin:6px 0 0; padding:0 }
+.receipt-book li { display:flex; justify-content:space-between; align-items:center; gap:9px; padding:8px 0; border-bottom:1px dashed var(--line) }
+.receipt-book small { display:block; color:var(--quiet) }.receipt-book b {white-space:nowrap}
+.market-together { text-align:left; border-block:1px dashed #c6b48a; margin:10px 0; font-size:.96rem }
+.market-together summary { cursor:pointer; padding:9px 0; font-weight:800 }.market-together p { padding:0 0 10px; line-height:1.4 }
+@media(min-width:631px) and (max-width:925px){.mast-inner .picker-trigger span{display:none}#game-nav a{padding-inline:7px;gap:4px}}
+@media(min-width:926px) and (max-width:1190px){.mast-inner{padding-inline:20px;gap:10px}#game-nav a{padding-inline:10px;gap:5px}.star-word{display:none}}
+@media(min-width:631px) and (max-width:710px){#game-nav a{flex-direction:column;gap:1px;min-width:54px;padding:3px 6px;font-size:.83rem}}
+@media(max-width:630px){
+  #game-nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}#game-nav a{min-height:43px;gap:3px}
+  .market-heading h1{font-size:clamp(29px,7vw,39px)}.market-square{border-radius:16px}
+  .market-progress{font-size:.82rem;gap:6px}.market-thread{font-size:.82rem;gap:5px}
+}
+@media(max-width:410px){#game-nav a{flex-direction:column;gap:0;line-height:1.1;font-size:.82rem}.market-stalls{gap:8px}.stall-art{height:88px}.market-question{font-size:.94rem}.stall-label{min-height:65px}}
+@media(max-height:660px) and (min-width:631px){.market-square{gap:8px;padding-block:9px}.market-ticket{padding-block:7px}.market-ticket h2{font-size:30px}.stall-art{height:80px}.market-thread{min-height:22px}.market-thread button{min-height:28px}}

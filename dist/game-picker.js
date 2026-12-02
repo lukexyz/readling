@@ -8,7 +8,7 @@ export function createGamePicker(current, onCurrent) {
   const atReadling = current === 'readling' || base.pathname === '/numberling/';
   const links = {
     readling: current === 'readling' ? './#home' : atReadling ? '../' : 'https://readling.me/',
-    numberling: current === 'readling' ? './numberling/' : './#picnic'
+    numberling: current === 'readling' ? './numberling/' : './#market'
   };
   const logo = current === 'readling' ? './assets/readling.svg' : './art/icon.svg';
   const picker = document.createElement('details');

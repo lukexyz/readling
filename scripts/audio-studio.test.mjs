@@ -65,7 +65,7 @@ function fixture(speak) {
 }
 test('the game picker opens Numberling on this origin with working relative assets', async () => {
   const assets = {};
-  for (const [file, type] of [['index.html', 'text/html'], ['play.js', 'text/javascript'], ['voice/saved.mp3', 'audio/mpeg']]) {
+  for (const [file, type] of [['index.html', 'text/html'], ['play.js', 'text/javascript'], ['market.js','text/javascript'], ['voice/market/choose.mp3','audio/mpeg'], ['voice/saved.mp3', 'audio/mpeg']]) {
     const bytes = await readFile(new URL('numberling/' + file, src));
     assets['/numberling/' + file] = {type, bytes:bytes.toString('base64'), tag:file};
   }
@@ -77,10 +77,12 @@ test('the game picker opens Numberling on this origin with working relative asse
     assert.equal(redirect.headers.get('Location'), '/numberling/?tablet=1');
     const page = await request('/numberling/', {method});
     assert.equal(page.status, 200);
-    if (method === 'GET') assert.match(await page.text(), /Numberling · Rabbit Picnic/);
+    if (method === 'GET') assert.match(await page.text(), /Numberling · Meadow Market/);
     else assert.equal(await page.text(), '');
   }
   assert.equal((await request('/numberling/play.js')).headers.get('Content-Type'), 'text/javascript');
+  assert.equal((await request('/numberling/market.js')).status, 200);
+  assert.equal((await request('/numberling/voice/market/choose.mp3', {headers:{Range:'bytes=0-7'}})).status, 206);
   assert.equal((await request('/numberling/voice/saved.mp3', {headers:{Range:'bytes=0-7'}})).status, 206);
   assert.equal((await request('/numberling/missing.js')).status, 404);
 });

@@ -4,11 +4,11 @@ import {prepareStarPiano, playStarNote, stopStarPiano} from './star-piano.js';
 import {createPracticeTimer,practiceControls} from './practice.js';
 import {badgeArt,mountPocketTrail} from './pocket-trail.js';
 import {mountCelebrationCards} from './celebration-cards.js';
-import {PROMPTS} from './voice-lines.js';
-import {voiceFiles} from './assets/audio/narrator/catalogue.js';
+import {PROMPTS, recording, VOICE_REVISION} from './voice-lines.js';
+import {question, retry, storyKeyFor} from './story-lines.js';
 import {SOUNDS,displaySound} from './phonics.js';
 import {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, BADGES_PER_STAGE, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, answerLetter, dueWords, reviewQueue, pictureChoices, recordRead, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData} from './game.js';
-import {openLetter, planLetter, readingDay, readableBooks, setReadAloud, sharedWords, storyWords} from './adventures.js';
+import {bookmark, nextStory, openLetter, planLetter, readingDay, readableBooks, setReadAloud, storyWords} from './adventures.js';
 import {bookshelf, letterPage, letterProgress, plate, storySpread} from './storybook.js';
 import {cloud} from './cloud.js';
 import {createGamePicker} from './game-picker.js';
@@ -26,7 +26,7 @@ const compactShelf=matchMedia('(max-width:590px), (orientation:landscape) and (m
 const sound = new Audio();
 sound.preload='auto';
 let blendCues={};
-fetch('./assets/audio/blends/cues.json').then(r=>r.json()).then(cues=>{blendCues=cues;}).catch(()=>{});
+fetch('./assets/audio/blends/cues.json?v='+VOICE_REVISION).then(r=>r.json()).then(cues=>{blendCues=cues;}).catch(()=>{});
 let profile=readSaved();
 let shelfOpen=!compactShelf.matches;
 let view='';
@@ -181,32 +181,26 @@ function playClip(type, name, options={}) {
     if(id!==playbackId) return;
     settle();els.forEach(el=>el.classList.remove('sounding')); audioTarget=''; options.end?.();
   };
-  const local='./assets/audio/'+type+'/'+(type==='letters'?SOUNDS[name].audio:name)+'.mp3';
-  const sources=(type==='words'?[voiceFiles['word-'+name],local]:
-    type==='tales'?[voiceFiles['tale-'+name] || local]:type==='prompts'?[voiceFiles[name]]:[local]).filter(Boolean);
+  let handled=false;
   function fallback() {
+    if(id!==playbackId || handled) return;
+    handled=true;
     audioTarget='';els.forEach(el=>el.classList.remove('sounding'));
-    const speech=type==='words'?name:type==='prompts'?PROMPTS[name]:type==='tales'?TALES[name]:null;
-    if(speech) {started();watchdog();deviceVoice(speech,settle);}
+    const speech=type==='words'?name:type==='prompts'?PROMPTS[name]:type==='tales'?TALES[name]:options.text;
+    if(speech) {started();watchdog();deviceVoice(speech,finish);}
     else {settle();notice('That sound could not play. Tap the speaker to try again.');}
   }
-  function trySource(index) {
-    let handled=false;
-    const failed=()=>{
-      if(id!==playbackId || handled) return;
-      handled=true;
-      if(index+1<sources.length){trySource(index+1);return;}
-      fallback();
-    };
-    sound.onended=finish;sound.onerror=failed;
-    sound.src=sources[index];sound.playbackRate=options.rate || 1;
-    sound.onplaying=()=>{if(id===playbackId){started();watchdog();options.playing?.();}};
-    sound.ontimeupdate=()=>{if(settlePlayback===settle) watchdog();};
-    watchdog();
-    sound.play()?.catch(failed);
-  }
-  if(sources.length) trySource(0);else fallback();
+  sound.onended=finish;sound.onerror=fallback;
+  sound.src=recording(type,type==='letters'?SOUNDS[name].audio:name);
+  sound.playbackRate=options.rate || 1;
+  sound.onplaying=()=>{if(id===playbackId){started();watchdog();options.playing?.();}};
+  sound.ontimeupdate=()=>{if(settlePlayback===settle) watchdog();};
+  watchdog();
+  sound.play()?.catch(fallback);
   return completion;
+}
+function readStoryLine(text,end) {
+  return playClip('stories',storyKeyFor(text),{text,end});
 }
 function count() {return Object.keys(profile.cards).length;}
 function latestFind() {
@@ -233,6 +227,17 @@ function invitation() {
 function discoverButton(label='Next word!',symbol='arrow',style='primary') {
   if(invitation()) return action('Open my letter','open-letter','leaf',style);
   return action(label,'discover',symbol,style);
+}
+function storyButton(book,style='primary') {
+  const label=profile.stories[book.id]?'Keep reading':'Read my story';
+  return `<button type="button" class="btn ${style}" data-act="open-book" data-book="${book.id}">${icon('book',19)} ${label}</button>`;
+}
+function afterBook() {
+  const next=nextStory(profile);
+  if(next) return storyButton(next);
+  const act=primaryAction();
+  if(act==='discover') return discoverButton(eligibleLesson()?'Continue my word':'Next word!');
+  return act==='start-round'?action('Start warm-up',act):action('Back to the woods','home','home');
 }
 function finishDiscovery(found) {
   practice.wordRead();
@@ -284,7 +289,7 @@ function render({offerSticker=false}={}) {
     else if(view==='story') {
       const book=unlocked.find(b=>b.id===arg);
       if(!book) view='stories';
-      else if(story?.book!==book) story={book,index:0,shown:false,retry:false};
+      else if(story?.book!==book) story={book,index:(profile.stories[book.id]||0)%book.pages.length,shown:false,retry:false};
     }
   }
   if(view!=='story') story=null;
@@ -296,7 +301,8 @@ function render({offerSticker=false}={}) {
     review:reviewPage,round:roundPage,scene:scenePage,swap:swapPage,
     letter:()=>back()+letterPage(wordPrint(arg),profile.letters[arg],letterTurned),
     stories:()=>back()+bookshelf(profile),
-    story:()=>back('stories','Tiny stories')+storySpread(story.book,story)};
+    story:()=>back('stories','Tiny stories')+storySpread(story.book,story,
+      story.shown && story.index===story.book.pages.length-1 ? afterBook() : '')};
   main.innerHTML=pages[view]();
   drawSaveFooter();
   if(view==='found' && raw!==lastRevealRoute) {
@@ -373,16 +379,18 @@ function stamp(inside, kind='', marker='') {return `<span class="stamp ${kind}">
 function familiarWords(n) {return n+(n===1?' familiar word':' familiar words');}
 function homePage() {
   const n=count(), next=primaryAction(), shown=eligibleLesson()?profile.lesson.word:findNext(profile);
-  const books=readableBooks(profile), post=next==='discover' && invitation();
+  const books=readableBooks(profile), post=next==='discover' && invitation(), book=nextStory(profile);
   const ready=reviewQueue(profile).length;
   const cta=next==='start-round'?'Start warm-up':eligibleLesson()?'Continue my word':next==='parents'?'Choose sounds':next==='review'?'Play memory':n?'Next word!':'Start exploring';
   const heroMeta=post?'Meadow post':next==='start-round'?familiarWords(ready)+(shown?', then a new find':' to revisit'):shown?stageLabel(shown):n===WORDS.length?'Every word discovered':'Woodland word collection';
   return `<section class="hero">
     <img class="hero-art" src="./assets/hero.webp" alt="A rabbit reading under an oak tree in the moonlit woods" fetchpriority="high">
-    <div class="hero-content"><div class="hero-kicker">${icon('compass',17)}<span>${heroMeta}</span></div>
+    <div class="hero-content"><div class="hero-kicker">${icon(book?'book':'compass',17)}<span>${book && next==='discover' && !post?'Tiny stories':heroMeta}</span></div>
     <h1>The Word<br>Woods<span class="title-spark" aria-hidden="true">✦</span></h1>
-    <p>${post?'The rabbit has a new word for you. Can you read it before you see the pictures?':'Sound out a word, write its letters and discover what’s hiding in the woods.'}</p>
-    ${post?`<div class="post-actions">${action('Open my letter','open-letter','leaf','gold')}
+    <p>${book?`${profile.stories[book.id]?'Continue':'Your words made a book!'} <strong>${book.title}</strong>`:post?'The rabbit has a new word for you. Can you read it before you see the pictures?':'Sound out a word, write its letters and discover what’s hiding in the woods.'}</p>
+    ${book?`<div class="post-actions book-actions">${storyButton(book,'gold')}
+      ${post?action('Open my letter','open-letter','leaf','secondary'):action(cta,next,'play','secondary')}</div>`
+    :post?`<div class="post-actions">${action('Open my letter','open-letter','leaf','gold')}
       <button type="button" data-act="discover">Next word! ${icon('arrow',16)}</button></div>`:action(cta,next,'play','gold')}</div>
   </section>
   ${!shown && n<WORDS.length && next!=='parents'?`<div class="album-extra"><span>The open stages have no more words using her selected sounds.</span>${action('Choose class sounds','parents','','secondary')}</div>`:''}
@@ -512,14 +520,15 @@ function foundPage(word) {
   const fresh=lastFound?.word===word && lastFound.fresh;
   const lvl=fresh && lastFound.levelUp;
   const next=primaryAction();
-  const book=readableBooks(profile).find(b=>b.pages.some(page=>storyWords(page.line).includes(word)));
-  return `<div class="page-top">${back()}${currentBadgeButton()}</div>
+  const pending=nextStory(profile,word);
+  const book=pending || readableBooks(profile).find(b=>b.pages.some(page=>storyWords(page.line).includes(word)));
+  const storyLink=book?`<button class="story-link" data-act="open-book" data-book="${book.id}">${icon('book',18)} ${pending?(profile.stories[book.id]?'Keep reading':'Read my story'):'Read again'}</button>`:'';
+  return `<div class="page-top">${back()}${storyLink}${currentBadgeButton()}</div>
     <section class="found activity ${profile.settings.sparkles?'victory':''}"><div class="kicker">${icon('spark',17)} ${fresh?(ENTRIES.get(word).bonus?'Bonus find':'New discovery'):'In your album'}</div>
       ${rewardHeading(fresh?'Look what you found!':'A woodland find')}
       <div class="show-stage">${profile.settings.sparkles?rewardMeadow():''}<div class="reveal-art">${stamp(wordImage(word))}</div></div>
       <div class="found-details"><div class="found-word"><strong>${word}</strong><button class="round-button" data-act="read-word" data-word="${word}" aria-label="Hear ${word}">${icon('sound',20)}</button></div>
-      <p>${TALES[word]?escapeText(TALES[word]):book?'':'What do you notice in your picture?'}
-        ${book?`<button class="story-link" data-act="open-book" data-book="${book.id}">${icon('book',18)} Read my story</button>`:''}</p>${inkLabel(word)}
+      <p>${TALES[word]?escapeText(TALES[word]):'What do you notice in your picture?'}</p>${inkLabel(word)}
       ${fresh?`<div class="reward">${icon('star',17)} +5 stars ${lvl?`<span>· Level ${getLevel(profile)}!</span>`:''}</div>`:''}
       ${lvl&&count()===3?'<p class="unlock-note">Your story clearing is open. Play with your finds in the album.</p>':''}
       ${fresh?badgeAward(word,lastFound):''}</div>
@@ -586,13 +595,13 @@ function dealCard() {
 }
 function roundPage() {
   if(round.i>=round.words.length) {
-    const onward=primaryAction()==='discover';
+    const onward=primaryAction()==='discover', book=nextStory(profile);
     const show=profile.settings.sparkles;
     return `<div class="page-top">${back('review','Back to memory')}${show && showDue(profile)?stickerButton():''}</div><section class="activity round-done ${show?'victory':''}">
     ${show?'':icon('star',56)}${rewardHeading('Round complete!')}<p>You revisited ${round.words.length} ${round.words.length===1?'word':'words'} and earned ${round.words.length} ${round.words.length===1?'star':'stars'}.</p>
     ${show?`<div class="show-stage">${rewardMeadow()}<div class="reveal-art">${round.words.map((w,i)=>stamp(wordImage(w),'',round.pending.has(i)?memoryStar(i):'')).join('')}</div></div>`:
       `<div class="mini-cards">${round.words.map(w=>wordImage(w)).join('')}</div>`}
-    <div class="actions centre">${action('Back to the woods','home','home','secondary')}${action('Play again','start-round','repeat',onward?'secondary':'primary')}
+    <div class="actions centre">${book?storyButton(book):action('Back to the woods','home','home','secondary')}${action('Play again','start-round','repeat',onward?'secondary':'primary')}
     ${onward?discoverButton(eligibleLesson()?'Continue my word':'Next word!'):''}</div></section>`;
   }
   const w=round.words[round.i];
@@ -863,12 +872,9 @@ function dispatch(act,el) {
     case 'hear-story':case 'hear-token':{
       if(!story)break;
       const word=el.dataset.word;
-      if(word && !sharedWords.has(word)) {playClip('words',word);break;}
-      stopSound();
-      deviceVoice(word || story.book.pages[story.index].line,event=>{
-        if(!event || (event.type==='error' && !['canceled','interrupted'].includes(event.error)))
-          notice('Read this part together. Tap a word from your album to hear it.');
-      });
+      if(word) {playClip('words',word);break;}
+      const page=story.book.pages[story.index];
+      readStoryLine(page.line,page.top && !story.shown ? ()=>readStoryLine(question) : undefined);
       break;
     }
     case 'lift-flap':case 'put-on-top':case 'turn-page':{
@@ -880,9 +886,14 @@ function dispatch(act,el) {
         story.shown=false;story.retry=false;
       } else if(act==='put-on-top' && page.top!==el.dataset.word) {
         story.retry=true;
-      } else story.shown=true;
+      } else {
+        story.shown=true;
+        if(bookmark(profile,story.book,story.index)) save();
+      }
       render();main.focus({preventScroll:true});
-      announce(story.retry && !story.shown?'Read it again. Which one goes on top?':story.book.pages[story.index].line);
+      const again=story.retry && !story.shown;
+      announce(again?retry:story.book.pages[story.index].line);
+      if(again && profile.settings.voice) readStoryLine(retry);
       break;
     }
     case 'open-letter':{

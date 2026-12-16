@@ -1,0 +1,130 @@
+/* One more for tea */
+#game:has(.tea){padding:8px clamp(10px,2.4vw,36px) max(13px,env(safe-area-inset-bottom))}
+.tea,.tea-card{display:flex;flex-direction:column;flex:1;min-width:0}
+.tea{gap:8px;user-select:none;-webkit-user-select:none}
+.tea-tools,.tea-practice,.tea-buttons,.tea-choice,.tea-reward{display:flex;align-items:center}
+.tea-tools{justify-content:space-between}
+.tea-practice{min-height:44px;background:transparent;gap:8px}
+.tea-practice:hover{text-decoration:underline}
+.tea-card{border:1px solid #9fa997;border-radius:26px;overflow:hidden;background:#fffdf6;box-shadow:0 5px 0 #e7e3d3}
+.tea-meadow{position:relative;isolation:isolate;overflow:hidden;flex:1;min-height:320px;container-type:size;
+  background:linear-gradient(to bottom,#f8f6df55,transparent 58%),url(art/meadow.webp) center 76% / cover}
+.bunting{position:absolute;top:-3px;left:-1%;width:102%;height:min(13%,8cqw);filter:drop-shadow(0 3px 1px #5a39251c)}
+.tea-story{text-align:center;position:absolute;left:2%;width:96%;top:10%;text-shadow:0 2px 6px #fffde9b8;z-index:2;pointer-events:none}
+.tea-story h1{font-size:clamp(28px,min(5.5cqw,10cqh),64px);line-height:1.15;letter-spacing:-.03em;margin:0 auto 1.5cqh;outline:none}
+.tea-story p{font-size:clamp(16px,2.4cqw,25px);font-weight:850}
+.tea-story .hear{background:#fffbedce;border-color:#365e4d44;margin-left:6px;min-width:42px;min-height:42px;vertical-align:middle;pointer-events:auto}
+.tea-story .hear:hover{background:#fffbed}
+.tea-reward{position:absolute;gap:5px;left:calc(50% + 17cqw);top:54%;padding:5px 12px;border-radius:28px;background:#ffe4a0;border:1px solid #b79043;font-weight:850;font-size:clamp(14px,1.7cqw,21px)}
+.tea-reward .icon{fill:#eeba4b}
+.tea-table{position:absolute;left:4%;bottom:11%;width:92%;height:51%;display:flex;flex-direction:column;gap:2%;--bun-size:42cqh;--plate-size:23cqh}
+.tea-five{display:contents}
+.tea-ten,.tea-five{position:relative;justify-content:center;min-height:0;flex:1}
+.tea-ten{display:flex}
+.tea-ten::before,.tea-five::before{position:absolute;left:0;right:0;bottom:-12%;height:52%;border:2px solid #965643;border-radius:7%/18%;z-index:-1;
+  background-color:#ffedc8;background-image:repeating-linear-gradient(90deg,transparent 0 16px,#bb423456 16px 32px),repeating-linear-gradient(0deg,transparent 0 15px,#bd412f55 15px 30px);
+  outline:2px dashed #fff8cc;outline-offset:-7px;box-shadow:0 6px 0 #b46145,0 13px 15px #52360f6b;transform:perspective(550px) rotateX(18deg);transform-origin:center top}
+.tea-ten::before{content:''}
+.tea-place{flex:1;max-width:23cqw;min-width:0;position:relative;padding:0;display:block;background:transparent}
+.tea-place:focus-visible{outline-offset:0;border-radius:18px}
+.tea-place:disabled{visibility:hidden}
+.tea-body{width:100%;height:75%;position:absolute;bottom:29%;pointer-events:none;left:0;display:flex;align-items:flex-end;justify-content:center}
+.tea-bun{position:relative;width:min(122%,var(--bun-size));aspect-ratio:8/7;background:url(art/bunny-rest.webp) center bottom / 100% 100% no-repeat;flex-shrink:0;transform-origin:50% 100%;transform:scaleX(var(--dir,1));filter:drop-shadow(0 4px 2px #44281735)}
+.tea-place:nth-child(even) .tea-bun,.tea-five+.tea-five .tea-place:nth-child(odd) .tea-bun,.tea-five:last-child .tea-place:last-child .tea-bun{--dir:-1}
+.tea-five+.tea-five .tea-place:nth-child(even) .tea-bun{--dir:1}
+.saucer{position:absolute;width:min(86%,var(--plate-size));height:min(30%,13cqw);bottom:1%;border-radius:50%;background:#fff8df;border:2px solid #aa8251;left:50%;transform:translateX(-50%);box-shadow:inset 0 0 0 4px #f4edce,inset 0 0 0 5px #d5b170,0 3px #8f593b68;display:flex;align-items:flex-end;justify-content:center;pointer-events:none}
+.tea-cup{display:block;background:url(art/cup.webp) center bottom / contain no-repeat;width:83%;height:136%;flex-shrink:0;filter:drop-shadow(0 3px 1px #69431d38);pointer-events:none;transform-origin:center bottom}
+.waiting .saucer{border:3px dashed var(--ink);background:#fff7c0;box-shadow:0 0 0 4px #fff8d3}
+.waiting .saucer::after{content:"+";font:950 clamp(22px,6cqh,48px)/1 Nunito;display:grid;place-items:center;position:absolute;inset:0}
+.waiting .tea-bun::after,.spare .saucer::after{content:'↓';position:absolute;left:50%;transform:translateX(-50%);bottom:99%;background:#ffda81;color:#163d34;border:1.5px solid #8e632f;box-shadow:0 3px #8d632f66;border-radius:50%;font:1000 clamp(18px,4cqh,32px)/1.23 Nunito;width:1.3em;height:1.3em}
+.spare .saucer::after{bottom:165%}
+.spare .saucer{box-shadow:0 0 0 4px #ffc753}
+.spare .tea-body{opacity:0}
+.tea [data-source]{touch-action:none;cursor:grab}
+.pip-bow{position:absolute;left:49%;bottom:29%;width:20%;height:12%;background:#bd342b;clip-path:polygon(0 0,50% 34%,100% 0,96% 100%,50% 64%,6% 100%)}
+.pip-bow::after{content:'';position:absolute;inset:25% 35%;background:#ed5842;border-radius:50%}
+.pip .tea-bun .tea-cup{position:absolute;width:43%;height:49%;bottom:78%;left:29%;rotate:-18deg;touch-action:none;pointer-events:auto}
+.pip[aria-pressed=true] .tea-bun .tea-cup{visibility:hidden}
+.tea-meadow.big{background-size:cover,auto 184%;background-position:center,center bottom}
+.big .tea-table{height:66%;bottom:4%;--bun-size:23cqh;--plate-size:13cqh}
+.big .tea-ten::before{bottom:-5%;height:41%}
+.big .saucer{bottom:4%;height:26%}
+.big .tea-ten+.tea-ten .waiting .tea-bun::after{display:none}
+.tea-dock{display:grid;justify-items:center;align-content:center;gap:12px;padding:10px 8px 8px}
+.tea-buttons{justify-content:center;gap:clamp(9px,1.6vw,22px);width:100%}
+.tea-choice{justify-content:center;gap:10px;padding:6px clamp(11px,2vw,26px);min-height:58px;font-size:clamp(16px,2vw,23px);line-height:1.12;font-weight:900;border-radius:20px;border:1px solid #ae7f30;box-shadow:0 4px 0 #9c7128;background:#ffda81}
+.tea-choice:active{box-shadow:none;translate:0 4px}
+.tea-choice.night{background:#285541;border-color:#1e4034;box-shadow:0 4px 0 #183429;color:#fff8e6}
+.tea-choice.pip-choice{background:#ffe5cf;border-color:#b56e4d;box-shadow:0 4px 0 #a85a40}
+.tea-choice:hover{filter:brightness(1.05)}
+.tea-choice b{font:normal 1.1em var(--display)}
+.tea-choice .tea-cup{width:48px;height:44px;rotate:-8deg}
+.tea-mini{display:flex;position:relative;pointer-events:none}
+.tea-mini img{height:43px;max-width:none}
+.tea-mini img+img{margin-left:-22px;transform:scaleX(-1)}
+.tea-mini .tea-cup{position:absolute;top:-13px;left:12px;width:24px;height:24px}
+#tea-note{font-size:15px;line-height:1.25;color:#52644f;font-weight:720;text-align:center}
+@media (orientation:portrait),(max-width:660px){
+  .tea-meadow.split{background-size:cover,auto 184%;background-position:center,center bottom}
+  .split .tea-table{height:66%;width:96%;left:2%;bottom:4%;--bun-size:23cqh;--plate-size:14cqh}
+  .split:not(.big) .tea-ten{display:contents}
+  .split:not(.big) .tea-ten::before{content:none}
+  .split:not(.big) .tea-five{display:flex}
+  .split:not(.big) .tea-five::before{content:'';bottom:-5%;height:41%}
+  .split .tea-five+.tea-five .waiting .tea-bun::after{display:none}
+  .split:not(.big) .tea-five+.tea-five>.waiting:only-child::after{content:'→';position:absolute;top:24%;right:108%;background:#ffda81;color:#163d34;border:1.5px solid #8e632f;border-radius:50%;font:1000 clamp(19px,4cqh,30px)/1.24 Nunito;width:1.3em;height:1.3em}
+  .split .saucer{bottom:4%;height:min(26%,11cqw)}
+  .tea-story{top:9%}
+}
+@media (max-width:780px){
+  .tea-choice{gap:5px;padding:6px 11px}
+  .tea-mini img{height:36px}
+  .tea-mini .tea-cup{left:10px;top:-9px;width:21px;height:21px}
+  .tea-reward{left:auto;right:1%;top:100%;font-size:13px}
+}
+@media (max-width:600px){
+  .tea-card{border-radius:18px}
+  .tea-tools .range-picker>span{display:none}
+  .tea-buttons:has([data-change]){display:grid;grid-template-columns:repeat(3,1fr)}
+  .tea-buttons [data-change]{flex-direction:column;gap:3px;height:100%;padding:5px 3px;font-size:14px;border-radius:15px}
+  .tea-buttons [data-change] b{display:none}
+  .tea-buttons [data-change] .icon{height:36px;width:30px}
+  .tea-choice:not([data-change]){font-size:15px;padding-inline:8px}
+  #tea-note{font-size:14px}
+  .tea-story p{font-size:15px}
+  .tea-story .hear{min-width:36px;min-height:36px}
+  .tea-reward{position:static;width:fit-content;margin:4px auto;padding:2px 9px}
+  .big .tea-ten{display:contents}
+  .big .tea-ten::before{content:none}
+  .big .tea-five{display:flex}
+  .big .tea-five::before{content:'';bottom:-4%;height:40%}
+  .big .tea-table{--bun-size:13cqh;--plate-size:9cqh}
+  .big .saucer{border-width:1px;box-shadow:0 1px 3px #8f593b68}
+  .big .waiting .saucer::after{font-size:17px}
+  .big .waiting .tea-bun::after,.big .spare .saucer::after{display:none}
+}
+@media (max-height:620px){
+  .tea-story{top:7%}
+  .tea-story h1{margin-bottom:2px}
+  .tea-choice{min-height:48px}
+  .tea-choice .tea-cup,.tea-mini img{height:36px}
+  .tea-mini .tea-cup{height:22px}
+  .tea-dock{gap:8px;padding:5px}
+}
+@keyframes tea-bob{50%{translate:0 -6px}}
+@keyframes tea-wiggle{0%,55%,100%{rotate:0deg}65%,85%{rotate:-8deg}75%,95%{rotate:7deg}}
+@keyframes tea-arrive{0%,16%{translate:36% 0;opacity:0}43%{opacity:1}75%,100%{translate:0 0;opacity:1}}
+@keyframes tea-leave{0%,20%{opacity:1;translate:0 0}66%{opacity:1}100%{translate:100% 0;opacity:0}}
+@keyframes tea-drink{0%,100%{translate:0 0;rotate:0deg}39%,58%{translate:0 -95%;rotate:-16deg}}
+@keyframes tea-cheer{0%,100%{translate:0 0}30%{translate:0 -9%}75%{translate:0 0}}
+@media(prefers-reduced-motion:no-preference){
+ .bunny-idle-ready .tea-bun{background-image:url(art/bunny-idle.webp);background-size:1600% 100%;animation:bunny-frames 1.92s steps(16,jump-none) var(--idle-offset) infinite}
+ .bunny-hop-ready .tea-place:is(.arriving,.leaving) .tea-bun{background-image:url(art/bunny-hop-18.webp);background-size:1300% 100%;animation:bunny-frames 722ms steps(13,jump-none) var(--hop-delay) both}
+ .arriving .tea-body{animation:tea-arrive 722ms var(--hop-delay) both}
+ .leaving .tea-body{animation:tea-leave 722ms var(--hop-delay) both}
+ .leaving .tea-bun{--dir:1!important}
+ .waiting .tea-bun::after,.spare .saucer::after{animation:tea-bob 1.3s ease-in-out infinite}
+ .spare .tea-cup,.pip .tea-bun .tea-cup{animation:tea-wiggle 1.8s infinite}
+ .sipping .tea-body{animation:tea-cheer .66s var(--delay) ease both}
+ .sipping .saucer .tea-cup{animation:tea-drink .86s var(--delay) ease both}
+}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DAY, availableWords, findNext, startLesson, collect, recordRead, newProfile, normalise,
   answerLetter, mergeAlbum, packAlbum, stageProgress, STAGES, WORDS} from '../dist/game.js';
-import {books, nextDiscovery, openLetter, planLetter, readableBooks, setReadAloud, sharedWords, storyWords} from '../dist/adventures.js';
+import {bookmark, books, nextDiscovery, nextStory, openLetter, planLetter, readableBooks, setReadAloud, sharedWords, storyWords} from '../dist/adventures.js';
 
 const noon = new Date(2026,5,5,12).getTime();
 function discover(p,word) {
@@ -25,7 +25,7 @@ function readyAlbum() {
 
 test('two vowel teams arrive before the compound and explicit stage buttons still follow the album',()=>{
   const p=newProfile(), path=[];
-  while(path.length<107) {
+  while(path.length<108) {
     if(path.length===46) assert.equal(findNext(p,6),'seed');
     path.push(findNext(p));
     discover(p,path.at(-1));
@@ -34,11 +34,37 @@ test('two vowel teams arrive before the compound and explicit stage buttons stil
   assert.equal(path[46],'rain');
   assert.equal(path[51],'coat');
   assert.equal(path[53],'boat');
-  assert.equal(path.indexOf('raincoat'),106);
+  assert.equal(path[55],'goat');
+  assert.equal(path.indexOf('raincoat'),107);
   const restricted=newProfile();
   restricted.settings.sounds=restricted.settings.sounds.filter(c=>c!=='oa');
   for(let i=0;i<65;i++) discover(restricted,findNext(restricted));
   assert(!restricted.cards.coat && !restricted.cards.boat);
+});
+
+test('a later reader gets earlier stories and the missing word without resetting the album',()=>{
+  const raw=newProfile();
+  for(let i=0;i<110;i++) discover(raw,findNext(raw));
+  delete raw.stories;
+  delete raw.cards.goat;
+  const p=normalise(raw);
+  assert.equal(p.stars,550);
+  const cat=nextStory(p);
+  assert.equal(cat.id,'cat');
+  assert.equal(findNext(p),'goat');
+  assert.equal(bookmark(p,cat,1),false);
+  assert.equal(bookmark(p,cat,0),true);
+  const other=normalise(JSON.parse(packAlbum(p)));
+  assert.deepEqual(other.stories,{cat:1});
+  assert.equal(bookmark(other,cat,0),false);
+  assert.equal(bookmark(other,cat,1),true);
+  mergeAlbum(p,other);
+  mergeAlbum(p,normalise(raw));
+  assert.equal(nextStory(p),undefined);
+  assert.equal(p.stars,550);
+  discover(p,findNext(p));
+  assert.equal(nextStory(p).id,'goat');
+  assert.deepEqual(normalise({...p,stories:{cat:-1,unknown:2,goat:3}}).stories,{});
 });
 
 test('a simpler word can isolate one new spelling, even when the same letters made a different sound',()=>{

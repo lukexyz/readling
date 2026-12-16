@@ -1,15 +1,17 @@
 Word Woods audio credits
 
-The starter story sentences, starter whole-word narration and four guide prompts were
-generated with ElevenLabs, then levelled for tablet speakers. The game
-plays bundled MP3s. The victory fanfare and five felt-piano score notes are original music for Readling.
+Ana Rita narrates Readling and Numberling using ElevenLabs Multilingual v2.
+Readling uses her words, prompts, story lines and individual Tiny Stories words.
+Each slow blend uses the corresponding continuous word recording, stretched
+without changing pitch. PocketSphinx aligns its highlights. The isolated sounds
+retain their classroom recordings. Earlier narrator takes remain in the studio.
+The victory fanfare and five felt-piano score notes are original music for Readling.
 https://elevenlabs.io
 
 Later word collections
 ----------------------
-The original twelve keep all their previous recordings. For later words, the
-whole word and slow blend are two edits of the same human pronunciation.
-The class shelf also uses short extracts from those recordings. Edits include
+Earlier versions used the following sources for whole words and slow blends.
+The class shelf still uses short extracts from those recordings. Edits include
 trimming silence, levelling, fading, pitch-preserving time stretch and MP3
 encoding. PocketSphinx supplies alignment, not a synthetic voice.
 
@@ -33,7 +35,7 @@ https://commons.wikimedia.org/wiki/File:En-us-plug.ogg
 https://commons.wikimedia.org/wiki/File:En-us-belt.ogg
 https://commons.wikimedia.org/wiki/File:En-us-trunk.ogg
 
-Extra story lines are rendered locally with the CMU Flite SLT voice.
+Earlier extra story lines were rendered locally with the CMU Flite SLT voice.
 https://www.festvox.org/flite/
 
 The current word cards use engravings made for Readling. Earlier editions
@@ -42,11 +44,11 @@ copyright 2012 art4apps.org and 2022 Timothée Giet. CC BY-SA 4.0.
 https://creativecommons.org/licenses/by-sa/4.0/
 https://github.com/KDE/gcompris-data/tree/5cfd4e4a4236701ec5e9d04a1796b6837d945403/words/words-webp
 
-Original collection
+Original collection (isolated sounds and historical word credits)
 -------------------
 
-The letter sounds, slow blending models and fallback word recordings use
-the sources below.
+The isolated letter sounds and earlier versions of the slow blending models
+and fallback word recordings use the sources below.
 
 Most alphabet sounds come from Curious Learning's Feed the Monster Australian
 English recordings. That pack also supplies cat, mat, bug and pig. The h sound

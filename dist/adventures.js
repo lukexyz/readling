@@ -20,6 +20,14 @@ export function nextDiscovery(profile, available, usual) {
     if ((stage.number > 6 || found >= 7) && available.includes('coat')) return 'coat';
     if (stage.number > 6 && found && available.includes('boat')) return 'boat';
   }
+  // Give a newly opened stage its first finds, then fill gaps for earlier
+  // stories, including books published after this reader passed that stage.
+  for (const book of books) {
+    const missing = bookWords(book).filter(word => !profile.cards[word]);
+    if (!missing.length || !missing.every(word => available.includes(word))) continue;
+    const latest = Math.max(...missing.map(word => ENTRIES.get(word).stage));
+    if (latest < stage.number && (found >= 2 || latest < stage.number - 1)) return missing[0];
+  }
   if (!found) return usual;
 
   const met = encountered(profile);
@@ -158,7 +166,24 @@ export function storyWords(line) {
   return line.toLowerCase().match(/[a-z]+/g);
 }
 
+function bookWords(book) {
+  return [...new Set(book.pages.flatMap(page => storyWords(page.line)).filter(word => !sharedWords.has(word)))];
+}
+
 export function readableBooks(profile) {
-  return books.filter(book => book.pages.every(page =>
-    storyWords(page.line).every(word => sharedWords.has(word) || !!profile.cards[word])));
+  return books.filter(book => bookWords(book).every(word => profile.cards[word]));
+}
+
+// Check today's catalogue against the whole album. No star, stage or release
+// date gate. Bookmarks count pages actually revealed, never visits or guesses.
+export function nextStory(profile, word) {
+  const ready = readableBooks(profile).filter(b => (profile.stories[b.id] || 0) < b.pages.length);
+  return ready.find(b => word && bookWords(b).includes(word)) ||
+    ready.find(b => profile.stories[b.id]) || ready[0];
+}
+
+export function bookmark(profile, book, index) {
+  if (index !== (profile.stories[book.id] || 0) || index >= book.pages.length) return false;
+  profile.stories[book.id] = index + 1;
+  return true;
 }

@@ -2,6 +2,8 @@ import { GAMES, NAMES, RANGES, STORE_KEY, answerChoices, blankAlbum, readAlbum, 
 import { activity, albumPage, header } from './views.js';
 import {chooseStall, makeOrder, marketOrder, nextOrder, orderKey, orderPrompt, stampStall} from './market.js';
 import {marketPage, updateOrderForm} from './market-view.js';
+import {cupCount, guests, nextTea, pipHasTwo, serveTea, teaRound, TEA_LINES} from './tea.js';
+import {teaPage, teaPrompt} from './tea-view.js';
 import { hopMs, hopTravel } from './rabbit-motion.js';
 import { createGamePicker } from './game-picker.js';
 
@@ -10,8 +12,8 @@ const book = document.querySelector('#album');
 const pocket = document.querySelector('#star-pocket');
 const live = document.querySelector('#announcement');
 document.getElementById('game-picker-mount').replaceWith(createGamePicker('numberling',
-  () => go('market', {push: true, speak: true, focus: true})));
-const VOICE_REVISION = 'amelia-1';
+  () => go('picnic', {push: true, speak: true, focus: true})));
+const VOICE_REVISION = 'ana-rita-1';
 const player = new Audio();
 player.preload = 'none';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -101,6 +103,7 @@ function countBeat(n, minMs, next) {
   say(NAMES[n], 'number-' + n, false, advance);
 }
 function question() {
+  if(round?.tea) return teaPrompt(round);
   return round?promptFor(game,round.task,round):orderPrompt(marketOrder(market(),album.range),market().phase);
 }
 function ask(force = false) {
@@ -147,25 +150,40 @@ function show() {
 function updateHeader() {
   const progress = meadowProgress(album);
   const key = [route, album.sound, Object.keys(album.finds).length, progress.stars, ...Object.values(album.plays)].join('/');
-  if (key !== headerKey) { header(route, album, progress); headerKey = key; }
+  if (key !== headerKey) { header(route==='practice'?'picnic':route, album, progress); headerKey = key; }
 }
 function paint(focusId) {
   const previous = document.activeElement;
   const focus = focusId || (main.contains(previous) ? previous.id : '');
-  main.innerHTML = round?activity(round, album, moving):marketPage(album);
+  // Let the same guests slide along with their saucers when the twins need space.
+  const places=round?.tea && (round.arriving || round.sipping) && !reduced.matches
+    ? Array.from(main.querySelectorAll('.tea-place'),el=>el.getBoundingClientRect()) : [];
+  main.innerHTML = round?.tea?teaPage(round,album):round?activity(round, album, moving):marketPage(album);
+  if(places.length) main.querySelectorAll('.tea-place').forEach((el,i)=>{
+    if(!places[i]) return;
+    const now=el.getBoundingClientRect();
+    const dx=places[i].x+places[i].width/2-now.x-now.width/2, dy=places[i].bottom-now.bottom;
+    if(dx || dy) el.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:260,easing:'ease-out'});
+  });
+  if(round?.tea) {round.arriving=false;round.sipping=false;}
   updateHeader();
   if (focus) document.getElementById(focus)?.focus({preventScroll: true});
 }
 function go(id, { fresh = false, number, releasedFrom, speak = false, push = false, focus = false } = {}) {
-  if (!Object.hasOwn(GAMES, id)) id = 'market';
+  if (!Object.hasOwn(GAMES,id) && id!=='practice') id='market';
   hush(); stopTimers();
+  cancelTeaDrag();
   route=id;
   const key = album.range + '/' + id;
   const old = sessions.get(key);
-  if(id==='market') {
+  if(id==='picnic') {
+    round=teaRound(album.tea[album.range],album.range);
+    round.arriving=!round.done;
+  } else if(id==='market') {
     round=old && !old.done && old.market.key===orderKey(market())?old:marketRound(album);
   } else {
-    round = fresh || !old ? newRound(id, album, {number, releasedFrom, previous: old && skillKey(id, old.task)}) : old;
+    const activityId=id==='practice'?'picnic':id;
+    round = fresh || !old ? newRound(activityId, album, {number, releasedFrom, previous: old && skillKey(activityId, old.task)}) : old;
   }
   if(round) sessions.set(key, round); else sessions.delete(key);
   game = round?.game;
@@ -366,7 +384,7 @@ function openBook(n) {
 }
 function routeFromAddress() {
   const name = location.hash.slice(1);
-  const id = Object.hasOwn(GAMES, name) ? name : 'market';
+  const id = !name?'picnic':Object.hasOwn(GAMES,name) || name==='practice'?name:'market';
   if (route !== id) { if (book.open) book.close(); go(id); }
 }
 let ignoreDragClick = false;
@@ -418,7 +436,7 @@ document.addEventListener('click', event => {
   if (act === 'play-number') {
     const number = Number(b.dataset.value);
     if (number > album.range) { album.range = RANGES.find(limit => limit >= number); save(); }
-    book.close(); go('picnic', {fresh:true, number, push:true, speak:true, focus:true}); return;
+    book.close(); go('practice', {fresh:true, number, push:true, speak:true, focus:true}); return;
   }
   if (act === 'book-celebration' && ['rainbow','chimes'].includes(b.dataset.pick)) {
     album.celebration = b.dataset.pick; save();
@@ -428,6 +446,10 @@ document.addEventListener('click', event => {
   }
   if (book.open) return;
   if (act === 'hear') { ask(true); return; }
+  if (round?.tea && act?.startsWith('tea-')) {
+    if(!ignoreDragClick || !b.dataset.source) teaAction(act,b);
+    return;
+  }
   if(act==='choose-stall' || act==='next-order' || act==='change-job') {
     if(route!=='market'||!currentMarket()) return;
     const m=market();
@@ -444,7 +466,7 @@ document.addEventListener('click', event => {
   if (moving) return;
   if (act === 'next') {
     if(round.market){go('market',{speak:true,focus:true});return;}
-    go(game, {fresh:true, releasedFrom:round.task.release ? round.task : undefined, speak:true, focus:true});
+    go(route, {fresh:true, releasedFrom:round.task.release ? round.task : undefined, speak:true, focus:true});
     if (round.released) illustrate();
     return;
   }
@@ -486,11 +508,102 @@ window.addEventListener('storage', event => {
   try {
     const previousRange = album.range, previousOrder=orderKey(market());
     album = readAlbum(JSON.parse(event.newValue));
-    if (previousRange !== album.range || (route==='market' && previousOrder!==orderKey(market()))) go(route);
+    if (previousRange !== album.range || route==='picnic' || (route==='market' && previousOrder!==orderKey(market()))) go(route);
     updateHeader(); if (book.open) openBook(pageNumber);
   }
   catch { /* A malformed save in another tab can be ignored. */ }
 });
+
+// The picnic is playable by touch, drag or keyboard. Keep the same three
+// Numberling games and let the existing album count and award the puzzle.
+function teaAction(act,b) {
+  if(act==='tea-practice') {go('practice',{push:true,speak:true,focus:true});return;}
+  const t=round.tea;
+  if(act==='tea-next') {
+    const next=nextTea(t,album.range,Number(b.dataset.change));
+    if(!next) return;
+    album.tea[album.range]=next;
+    save();go('picnic',{speak:true,focus:true});return;
+  }
+  if(round.done) return;
+  if(act==='tea-move' || b.dataset.source==='pip') {
+    if(!pipHasTwo(t)) {teaHint();return;}
+    round.carrying=!round.carrying;
+    round.note='';
+    paint();ask();
+    main.querySelector(round.carrying?'.waiting':'[data-source=pip]')?.focus({preventScroll:true});
+    return;
+  }
+  const source=act==='tea-give'?'tray':t.change<0?'clear':round.carrying?'pip':'tray';
+  const index=act==='tea-seat'?Number(b.dataset.seat):t.cups.findIndex((c,i)=>c!==Number(i<guests(t)));
+  putCup(index,source);
+}
+function teaHint() {
+  const t=round.tea, move=pipHasTwo(t);
+  t.helped=round.helped=true;
+  const line=move?TEA_LINES.move:t.change<0?'Look for a cup with no rabbit.':'Look for a rabbit without a cup.';
+  round.note=line;
+  document.getElementById('tea-note').textContent=line;
+  say(line,move?'tea-move':t.change<0?'tea-'+(t.change===-1?'home':'pair'):'missing-cups');
+  save();
+}
+function putCup(index,source) {
+  if(!round?.tea || round.done) return;
+  const t=round.tea;
+  if(!serveTea(t,index,source)) {teaHint();return;}
+  hush();stopTimers();
+  round.note='';round.carrying=false;
+  const total=cupCount(t);
+  if(checkAnswer(round)) {
+    keepFind(album,round);
+    round.sipping=true;
+  }
+  save();paint();
+  if(round.done) {
+    show();ask();
+    const stars=round.reward.stars;
+    announce(teaPrompt(round).line+' You earned '+stars+(stars===1?' star.':' stars.'));
+    main.querySelector('[data-act=tea-next]')?.focus({preventScroll:true});
+  } else {
+    say(NAMES[total],'number-'+total);
+    announce(total+' cups.');
+    main.querySelector('.waiting,.spare')?.focus({preventScroll:true});
+  }
+}
+
+let teaDrag=null;
+function cancelTeaDrag() {
+  teaDrag?.ghost?.remove();
+  teaDrag=null;
+}
+main.addEventListener('pointerdown',event=>{
+  if(!round?.tea || round.done || !event.isPrimary || event.button!==0) return;
+  const from=event.target.closest('[data-source]');
+  if(!from) return;
+  teaDrag={from,id:event.pointerId,x:event.clientX,y:event.clientY};
+  from.setPointerCapture(event.pointerId);
+});
+main.addEventListener('pointermove',event=>{
+  const d=teaDrag;
+  if(!d || d.id!==event.pointerId) return;
+  if(!d.ghost) {
+    if(Math.hypot(event.clientX-d.x,event.clientY-d.y)<9) return;
+    d.ghost=new Image();d.ghost.src='./art/cup.webp';d.ghost.className='cup-drag';
+    document.body.append(d.ghost);
+  }
+  d.ghost.style.left=event.clientX+'px';d.ghost.style.top=event.clientY+'px';
+});
+main.addEventListener('pointerup',event=>{
+  const d=teaDrag;
+  if(!d || d.id!==event.pointerId) return;
+  cancelTeaDrag();
+  if(!d.ghost) return;
+  ignoreDragClick=true;
+  setTimeout(()=>{ignoreDragClick=false;},100);
+  const seat=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-seat]');
+  if(seat) putCup(Number(seat.dataset.seat),d.from.dataset.source);
+});
+main.addEventListener('pointercancel',cancelTeaDrag);
 
 // The tray is a regular button for taps and keyboards. A dragged cup can land on either mat.
 let drag = null;

@@ -1,5 +1,6 @@
 import {icon} from './drawings.js';
 import {readableBooks, sharedWords} from './adventures.js';
+import {question, retry} from './story-lines.js';
 
 const pictureNames = {
   boat:'A goat rowing a little boat', coat:'A goat wearing a yellow coat',
@@ -18,7 +19,7 @@ export function bookshelf(profile) {
       <button class="book-cover" data-act="open-book" data-book="${book.id}">
         ${plate(book.pages[0].picture)}
         <strong>${book.title}</strong>
-        <span>${icon('book',19)} Read together</span>
+        <span>${icon('book',19)} ${profile.stories[book.id]===book.pages.length?'Read again':profile.stories[book.id]?'Keep reading':'New story'}</span>
       </button>`).join('')}</div>
     ${books.length === 1 ? '<p>Collect more words to find another story.</p>' : ''}
   </section>`;
@@ -36,7 +37,7 @@ function sentence(page) {
 
 function placement(state) {
   return `<div class="place-question">
-    <p role="status">${state.retry?'Read it again. Which one goes on top?':'Which one goes on top?'}</p>
+    <p role="status">${state.retry?retry:question}</p>
     <div class="place-options">${['cat','hat'].map(word => `
       <button type="button" class="place-object" data-act="put-on-top" data-word="${word}">
         <img src="./assets/words/${word}.webp" alt="${word}">
@@ -44,7 +45,7 @@ function placement(state) {
   </div>`;
 }
 
-export function storySpread(book, state) {
+export function storySpread(book, state, onward='') {
   const page = book.pages[state.index];
   const last = state.index === book.pages.length - 1;
   let picture;
@@ -66,7 +67,8 @@ export function storySpread(book, state) {
     </div>
     ${state.shown ? `<div class="actions centre">
       ${last ? '<button class="btn secondary" data-act="stories">More stories</button>' : ''}
-      <button class="btn primary" data-act="turn-page">${icon(last?'repeat':page.top?'book':'flip',20)} ${advance}</button>
+      <button class="btn ${last?'secondary':'primary'}" data-act="turn-page">${icon(last?'repeat':page.top?'book':'flip',20)} ${advance}</button>
+      ${last?onward:''}
     </div>` : ''}
   </section>`;
 }

@@ -1,9 +1,9 @@
 import { DECKS, NAMES, promptFor } from '../dist/numberling/numbers.js';
+import { TEA_LINES } from '../dist/numberling/tea.js';
 
 // The tablet plays these recordings directly. Each key names one MP3 in dist/numberling/voice.
-// Narrator: ElevenLabs Amelia, British English (ZF6FPAbjXT4488VcRRnw), Multilingual v2.
-// Stories use stability .43 / style .29, hints .53 / .16, counting .56 / .10.
-// Similarity .78, speaker boost on, speed .96 (.95 for counting).
+// Ana Rita (wJqPPQ618aTW29mptyoc), ElevenLabs Multilingual v2, English.
+// Stability .38 / style .39 (.53 / .18 when counting), similarity .78, speaker boost on, speed .94.
 export function spokenLines() {
   const lines = new Map(Object.entries({
     'missing-cups': 'Have another look. Does every rabbit have a cup?',
@@ -12,6 +12,7 @@ export function spokenLines() {
     'try-stones': 'Start where Rabbit is. Tap Hop with me to try each step.',
     saved: 'You found a way!'
   }));
+  for(const [id,line] of Object.entries(TEA_LINES)) lines.set('tea-'+id,line);
   NAMES.forEach((word, n) => lines.set('number-' + n, word[0].toUpperCase() + word.slice(1) + '.'));
   for (const [range, games] of Object.entries(DECKS)) {
     for (const [game, tasks] of Object.entries(games)) {

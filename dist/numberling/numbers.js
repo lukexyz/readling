@@ -1,4 +1,5 @@
 import {assignedStall, freshMarket, laterMarket, marketOrder, orderKey, readMarket, stallPrompt, stallTask} from './market.js';
+import {firstTea, laterTea, readTea, teaReady} from './tea.js';
 
 export const NAMES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
   'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
@@ -81,6 +82,7 @@ export function blankAlbum() {
   const gameCounts = () => ({picnic: 0, lanterns: 0, stones: 0});
   return {version: 1, range: 10, sound: true, celebration: '', plays: gameCounts(),
     turns: Object.fromEntries(RANGES.map(limit => [limit, gameCounts()])), skills: {}, finds: {},
+    tea:Object.fromEntries(RANGES.map(limit=>[limit,firstTea(limit)])),
     market: Object.fromEntries(RANGES.map(limit => [limit,freshMarket()]))};
 }
 
@@ -106,6 +108,7 @@ export function readAlbum(raw) {
   album.sound = raw.sound !== false;
   if (['rainbow', 'chimes'].includes(raw.celebration)) album.celebration = raw.celebration;
   for (const limit of RANGES) album.market[limit]=readMarket(raw.market?.[limit],limit);
+  for (const limit of RANGES) album.tea[limit]=readTea(raw.tea?.[limit],limit);
   for (const game of Object.keys(GAMES)) {
     album.plays[game] = count(raw.plays?.[game]);
     for (const limit of RANGES) {
@@ -141,11 +144,13 @@ export function importNumberAlbum(current, file) {
     throw new Error('Choose a Numberling album file.');
   }
   const incoming = readAlbum(raw);
+  for(const limit of RANGES) incoming.tea[limit]=laterTea(current.tea[limit],incoming.tea[limit]);
   if (!meadowProgress(current).solved) {
     for(const limit of RANGES) incoming.market[limit]=laterMarket(incoming.market[limit],current.market[limit]);
     return incoming;
   }
   const merged = readAlbum(current);
+  merged.tea=incoming.tea;
   for(const limit of RANGES) merged.market[limit]=laterMarket(merged.market[limit],incoming.market[limit]);
   for (const game of Object.keys(GAMES)) {
     for (const limit of RANGES) merged.turns[limit][game] = Math.max(merged.turns[limit][game], incoming.turns[limit][game]);
@@ -210,6 +215,7 @@ export function moveCup(round, from, to) {
 
 export function checkAnswer(round) {
   if (round.before) return false;
+  if (round.tea) return teaReady(round.tea);
   if (round.game === 'picnic') return round.left + round.right === round.task.n;
   if (round.game === 'lanterns') return round.guess === round.task.n - round.task.visible;
   return round.guess === (round.task.countHops ? Math.abs(round.task.n - round.task.start) : round.task.n);

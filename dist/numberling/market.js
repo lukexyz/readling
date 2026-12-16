@@ -116,7 +116,7 @@ export function orderMath({part,change,kind}, solved=false) {
   return part+' + '+change+' = '+(solved?total:'?');
 }
 
-// Short reusable Amelia recordings let even a child's own order be read aloud.
+// Short reusable Ana Rita recordings let even a child's own order be read aloud.
 // Numbers use the game's existing zero-to-twenty recordings.
 export const MARKET_LINES = {
   start:'Start with', more:'Add this many.', less:'Take away this many.',

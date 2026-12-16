@@ -90,7 +90,7 @@ test('older albums start at the market entrance and an earlier backup cannot und
   assert.notEqual(orderKey(a.market[20]),stale.market.key);
 });
 
-test('each market speech sequence uses complete, bundled Amelia clips, including a custom order',()=>{
+test('each market speech sequence uses complete, bundled Ana Rita clips, including a custom order',()=>{
   const dir=new URL('../dist/numberling/voice/',import.meta.url);
   const extras=readdirSync(new URL('market/',dir)).sort();
   assert.deepEqual(extras,Object.keys(MARKET_LINES).map(k=>k+'.mp3').sort());

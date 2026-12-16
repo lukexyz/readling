@@ -12,10 +12,18 @@
   background:var(--sage);border:1px solid #c6cdb9;border-radius:12px;font-size:16px;font-weight:850;
 }
 .story-kit {background:#f6ebcf}
+@media(max-width:540px){
+  .page-top:has(.story-link) .back {font-size:0;gap:0;min-width:40px}
+  .page-top:has(.story-link) {gap:4px}
+  .story-link {font-size:14px;padding:4px 8px;gap:4px}
+}
 .post-actions {display:flex;align-items:center;gap:6px 15px;flex-wrap:wrap}
-.post-actions [data-act=discover] {
+.post-actions:not(.book-actions) [data-act=discover] {
   background:none;border:0;font-weight:850;min-height:44px;padding:4px 6px;text-decoration:underline;text-underline-offset:4px;
 }
+.hero .book-actions .secondary {color:#fff7dd;background:#264031;border:1px solid #fff7dd88}
+.hero .book-actions .secondary:hover {background:#395c47}
+.hero:has(.book-actions) p strong {display:block;color:#ffdd91}
 .story-kit .story-plate {width:clamp(90px,10vw,130px);flex:none}
 @media (min-width:930px) {
   .kit-grid:has(.story-kit) {grid-template-columns:repeat(3,1fr)}

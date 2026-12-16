@@ -14,13 +14,9 @@ The stages move from the starter words to **sh**, **ch** and other letter teams,
 
 To add a word, put `{ word = "..." }` in a numbered stage's `words` array. Order within the stage is discovery order. Optional fields are `difficulty` (default `"normal"`), `tags` (default `[]`), `theme`, `word_type`, and `bonus` (default `false`). An absent theme or word type is unset. Unknown fields are ignored by the game. A `tale` adds a story line and its recording. Most words use the spelling rules in `dist/phonics.js`; use `reading` for an exception, e.g. `"b oo:oo-short k"` in *book* or `"c a_e k"` in *cake*. The build rejects duplicate words, invalid readings and missing media.
 
-Each word needs a real picture in `dist/assets/words/<word>.webp`, a whole word and a continuous slow blend in `dist/assets/audio/{words,blends}/<word>.mp3`, and sound boundaries in `blends/cues.json`. No JavaScript word list needs editing. To prepare later-stage media from the credited classroom packs, install Python 3.11+, Pillow, NumPy, PocketSphinx 5.1.1 and FFmpeg (including Flite for optional story lines), then run from the project root:
+Each word needs a picture in `dist/assets/words/<word>.webp`, a whole word and a continuous slow blend in `dist/assets/audio/{words,blends}/<word>.mp3`, and sound boundaries in `blends/cues.json`. New woodcut cards have one centred subject per square, forest-green ink on ivory paper, and no printed words or borders. Export a 448 × 448 WebP and set `art = "woodcut"` in `dist/words.toml`. Use the narration command below to make the word, slow blend and highlight timings together.
 
-```sh
-python scripts/prepare-word-media.py --sources --audio
-```
-
-The preparer fetches the British English GCompris pack by default; `voice = "en_US"` selects the US pack, and `voice = "commons"` selects the attributed Wikimedia English recording. `art = "woodcut"` keeps the supplied illustration. It levels each word, aligns the actual recording to its spelling, stretches it without changing pitch, and records the sound-change times. Ordinary builds and tests use the saved media and never call a speech service. New woodcut cards use generated artwork with one centered subject per square, forest-green ink on ivory paper, and no printed words or borders. Export each square as a 448 × 448 WebP in `dist/assets/words/` and set `art = "woodcut"` on its entry in `dist/words.toml`. Earlier artwork and the pronunciation sources are credited in [the media credits](dist/assets/audio/CREDITS.txt).
+The 47 isolated sounds stay separate. To rebuild the later classroom extracts, use `python scripts/prepare-word-media.py --audio` with Python 3.11+, NumPy, PocketSphinx and FFmpeg. The optional `--sources` flag also prepares older artwork with Pillow. See [the media credits](dist/assets/audio/CREDITS.txt) for the original sources.
 
 ## Recording and checking the game
 
@@ -32,14 +28,15 @@ The studio uses the same public Site. Sign in with the owner's ChatGPT account t
 
 The Sites Worker reads the runtime secrets `AUDIO_OWNER_EMAIL` and `ELEVENLABS_API_KEY`. The former is the email of the owner reported by Sites. Owner checks use the identity supplied by Sites on each editing request. R2 holds drafts, the active recording for each clip and blend timings. The original library stays in source. The Worker serves the existing URLs, including byte ranges for tablet players. The studio levels uploaded and generated audio before auditioning it. Run `npm run build` to build the Worker from `worker/audio.js` and `dist/`.
 
-To update the original narrator, edit the prompts in `dist/voice-lines.js` or the starter stories in `dist/words.toml`. With Node.js and FFmpeg installed, run:
+Ana Rita narrates Readling, including every tappable word in Tiny Stories, and the Numberling games under `dist/numberling/`. Edit Readling's prompts in `dist/voice-lines.js`, tales in `dist/words.toml` and stories in `dist/adventures.js` or `dist/story-lines.js`. Numberling uses `scripts/numberling-dialogue.mjs` and `dist/numberling/market.js`. To generate changed lines locally, run the following with Node.js and Python 3.11+.
 
 ```sh
+python -m pip install numpy av pocketsphinx
 npm run voices -- --key-file "/path/to/your/local/key-file"
 npm test
 ```
 
-Keep the key outside the repository. The publisher can also read the local `ELEVENLABS_API_KEY` environment variable. It only requests missing recordings for the selected voice and text, then matches their volume to the rest of the game. Commit the updated MP3s and catalogue before publishing. Replays and subsequent builds with unchanged lines use the saved recordings.
+Keep the key outside the repository. You can also set `ELEVENLABS_API_KEY` locally. New takes use ElevenLabs credits. The generator reuses unchanged recordings and caches raw takes under `scripts/.voice-cache-ana-rita` or `READLING_VOICE_CACHE`. It levels each recording, slows each teaching word without changing pitch and aligns the spelling highlights. Check the pronunciation and timing before committing the MP3s, `blends/cues.json` and `scripts/voice-lock.json` together. `npm run voices -- --check` verifies the files offline. Playback, tests and regular builds never call ElevenLabs.
 
 `npm test` checks catalogue defaults, stage gates, reachability of every word, picture and audio coverage, the memory schedule, saved albums, show and studio. After `npm run build`, run `npm run test:play` for the Chromium playthrough. Install its browser with `npx playwright-core install chromium` or point `CHROMIUM_PATH` at an installed Chromium executable. The test uses the compiled Worker and local equivalents of its stored pictures.
 

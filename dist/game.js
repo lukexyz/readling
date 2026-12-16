@@ -4,7 +4,7 @@ import {woodlandByKey,woodlandShots} from './woodland.js';
 import {prismByFamily,prismShots} from './prism.js';
 import {STAGES, ENTRIES, WORDS, TALES, CLASS_SOUNDS, unitsOf, soundsOf} from './catalogue.js';
 import {SOUNDS} from './phonics.js';
-import {mergeLetter, nextDiscovery, readLetter} from './adventures.js';
+import {mergeLetter, nextDiscovery, readLetter, readableBooks} from './adventures.js';
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
 const starterSounds=[...new Set(STAGES[0].entries.flatMap(e=>e.sounds))].sort().join('');
@@ -56,7 +56,7 @@ function inkForWord(raw, word) {
   });
 }
 function newProfile() {
-  return {version:1, cards:{}, sounds:{}, letters:{}, stars:0, lesson:null, scene:[], show:{picks:[],tasks:0},
+  return {version:1, cards:{}, sounds:{}, letters:{}, stories:{}, stars:0, lesson:null, scene:[], show:{picks:[],tasks:0},
     settings:{voice:true, sparkles:true, fanfare:true, memoryFirst:true, sounds:[...CLASS_SOUNDS]}};
 }
 function normalise(raw) {
@@ -90,6 +90,10 @@ function normalise(raw) {
         p.sounds[c]=old?{...old,box:Math.min(old.box,box),due:Math.min(old.due,due)}:{box,due,right:0,hinted:0,wrong:0,seen:0};
       }
     }
+  }
+  for(const book of readableBooks(p)) {
+    const pages=raw.stories?.[book.id];
+    if(Number.isInteger(pages) && pages>0 && pages<=book.pages.length) p.stories[book.id]=pages;
   }
   p.stars=clamp(Math.floor(num(raw.stars)),Object.keys(p.cards).length*5,9999999);
   p.settings.voice=raw.settings?.voice!==false;
@@ -297,6 +301,7 @@ function mergeAlbum(p, other) {
     const theirs=other.sounds[c], ours=p.sounds[c];
     if(theirs && (!ours || theirs.seen>ours.seen)) p.sounds[c]=theirs;
   }
+  for(const [id,pages] of Object.entries(other.stories)) p.stories[id]=Math.max(p.stories[id]||0,pages);
   p.stars=Math.max(p.stars,other.stars,Object.keys(p.cards).length*5);
   // Her show keeps everything added on either tablet.
   p.show.picks=SHOW.map(s=>s.id).filter(id=>p.show.picks.includes(id) || other.show.picks.includes(id));

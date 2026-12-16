@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
 import {spokenLines} from './numberling-dialogue.mjs';
+import {TEA_LINES} from '../dist/numberling/tea.js';
 import {importNumberAlbum} from '../dist/numberling/numbers.js';
 import {PUZZLES, DECKS, RANGES, NAMES, BADGES, STORE_KEY, answerChoices, blankAlbum, readAlbum, newRound, changeCups, moveCup, checkAnswer, keepFind, meadowProgress, skillKey, trackNumbers, trackPath, numberSentence, promptFor} from '../dist/numberling/numbers.js';
 
@@ -278,6 +279,7 @@ test('all playable tasks, story steps and numbers have bundled spoken prompts', 
   }
   for(let i=0;i<NAMES.length;i++) clips.add('number-'+i);
   for(const id of ['extra-cups','missing-cups','try-lanterns','try-stones','saved']) clips.add(id);
+  for(const id of Object.keys(TEA_LINES)) clips.add('tea-'+id);
   assert.deepEqual(clips,new Set(spokenLines().keys()));
   const files=readdirSync(new URL('../dist/numberling/voice/',import.meta.url),{withFileTypes:true});
   assert.deepEqual(new Set(files.filter(f=>f.isFile()).map(f=>f.name)),new Set([...clips].map(id=>id+'.mp3')));

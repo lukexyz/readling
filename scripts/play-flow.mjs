@@ -86,7 +86,53 @@ function before(target) {
   while(findNext(p)!==target){const w=findNext(p);assert(w,'Target reachable: '+target);startLesson(p,w);p.lesson.i=w.length;collect(p);}
   return p;
 }
+const heard=(page,path)=>page.waitForFunction(path=>window.played.includes(path+'.mp3'),path);
+async function checkNarration() {
+  const page=await openGame();
+  await page.goto(origin+'/tiny-stories.html');
+  await page.locator('#listen').click();
+  await heard(page,'/assets/audio/stories/a-frog-sat-on-a-log');
+  await page.getByRole('button',{name:'Hear sat'}).click();
+  await heard(page,'/assets/audio/words/sat');
+  await page.evaluate(key=>localStorage.setItem(key,JSON.stringify({cards:{ship:{found:1}}})),KEY);
+  await page.reload();
+  await page.locator('#listen').click();
+  await heard(page,'/assets/audio/stories/i-turn-the-page-there-is-my-word');
+  await heard(page,'/assets/audio/words/ship');
+  await page.goto(origin+'/numberling/');
+  await act(page,'hear');
+  await heard(page,'/numberling/voice/picnic-before-5');
+  await page.locator('[data-stall=picnic]').click();
+  await heard(page,'/numberling/voice/market/table');
+  await act(page,'begin');
+  await heard(page,'/numberling/voice/market/more');
+  await act(page,'place');
+  await heard(page,'/numberling/voice/number-6');
+  await page.context().close();
+}
 async function checkReadingAdventures() {
+  // Returning readers may have collected the words before there was a book.
+  const old=before('raincoat');
+  delete old.stories;
+  delete old.cards.goat;
+  old.stars=550;
+  const returning=await openGame(old,'reduce',{viewport:{width:1024,height:680}});
+  await returning.locator('.hero [data-book=cat]').click();
+  await returning.locator('[data-act=put-on-top][data-word=cat]').click();
+  assert.equal((await saved(returning)).stories?.cat,undefined);
+  await returning.locator('[data-act=put-on-top][data-word=hat]').click();
+  await returning.reload();
+  await returning.locator('.plate-hat').waitFor({state:'hidden'});
+  assert.match(await returning.locator('.story-sentence').innerText(),/cat is on the hat/i);
+  await returning.locator('[data-act=put-on-top][data-word=cat]').click();
+  const past=await saved(returning);
+  assert.equal(past.stars,550);
+  assert.equal(past.stories.cat,2);
+  await act(returning,'home');
+  assert.equal(await returning.locator('.hero [data-act=open-book]').count(),0);
+  await act(returning,'discover');
+  await returning.locator('.copy-word[aria-label="goat"]').waitFor();
+  await returning.context().close();
   const seed=before('bike');
   recordRead(seed,'boat',{},Date.now()-DAY);
   recordRead(seed,'coat');
@@ -104,6 +150,12 @@ async function checkReadingAdventures() {
   assert.equal(result.stars,seed.stars+5);
   assert.equal(result.letters.goat.outcome,'matched');
   await act(page,'open-book');
+  if(!tabletWebKit) {
+    await act(page,'hear-story');
+    await heard(page,'/assets/audio/stories/a-goat-in-a-boat');
+    await page.locator('[data-act=hear-token][data-word=in]').click();
+    await heard(page,'/assets/audio/words/in');
+  }
   await act(page,'lift-flap');
   await page.locator('.plate-boat').waitFor();
   await act(page,'turn-page');
@@ -115,6 +167,17 @@ async function checkReadingAdventures() {
   const cover=await page.locator('.book-cover .plate-hat').boundingBox();
   assert.ok(cover?.width>160,'the book cover has visible artwork');
   await page.locator('[data-book=cat]').click();
+  if(!tabletWebKit) {
+    await act(page,'hear-story');
+    await heard(page,'/assets/audio/stories/the-hat-is-on-the-cat');
+    for(const word of ['the','hat','is','on','cat']) {
+      await page.locator('[data-act=hear-token][data-word='+word+']').first().click();
+      await heard(page,'/assets/audio/words/'+word);
+    }
+    await act(page,'hear-story');
+    await heard(page,'/assets/audio/stories/which-one-goes-on-top');
+    assert.equal(await page.evaluate(()=>window.played.filter(path=>path.endsWith('/which-one-goes-on-top.mp3')).length),1);
+  }
   await choose('cat');
   assert.match(await page.locator('.place-question').innerText(),/again/);
   await choose('hat');
@@ -628,7 +691,7 @@ async function checkRewardMusic() {
     }
     await act(p,'discover');await act(p,'reveal');
     await p.locator('.messenger-scene').waitFor(); // The spotlight belongs to the rabbit.
-    await checkCue('/word-mat.');
+    await checkCue('/assets/audio/words/mat.mp3');
     await act(p,'review');await act(p,'start-round');
     await p.getByRole('heading',{name:'Can you read it?'}).waitFor();
     await p.evaluate(()=>{window.clipEvents.length=0;});
@@ -637,7 +700,7 @@ async function checkRewardMusic() {
       await act(p,'flip');await p.locator('[data-act="pick"][data-word="'+w+'"]').click();await act(p,'next-card');
     }
     await p.locator('.round-done').waitFor();
-    await checkCue('/round-done.');
+    await checkCue('/assets/audio/prompts/round-done.mp3');
     await p.context().close();
   }
 }
@@ -963,6 +1026,7 @@ async function checkReadingRevisions() {
     const word=await p.locator('.face-down .word-print').getAttribute('aria-label');
     await act(p,'flip');await p.locator('[data-act=pick][data-word="'+word+'"]').click();await act(p,'next-card');
   }
+  await p.locator('.round-done [data-book=cat]').waitFor();
   await act(p,'home');await p.reload();await act(p,'discover');
   for(let i=0;i<4;i++) {
     assert.match(await p.locator('.activity-heading .kicker').innerText(),new RegExp('letter '+(i+1)+' of 4','i'));
@@ -1195,7 +1259,10 @@ async function checkPlayFlow() {
   console.log('Chromium passed word and memory sticker awards, album replay, reading and writing, stage and badge progression, sound shelf and bonus words.');
 }
 try {
-  if(process.argv.includes('--reward-music')) {
+  if(process.argv.includes('--narration')) {
+    await checkReadingAdventures();
+    await checkNarration();
+  } else if(process.argv.includes('--reward-music')) {
     await checkRewardMusic();
     console.log('Reward music passed discovery and Memory in '+(tabletWebKit?'WebKit':'Chromium')+'.');
   } else {
@@ -1207,7 +1274,7 @@ try {
     await checkPracticeHourglass();
     await checkTabletActivitySpace();
     console.log((tabletWebKit?'WebKit':'Chromium')+' passed the iPad reading cards, reward meadow, canvas resizing and save footer checks.');
-    if(!tabletWebKit) {await checkPlayFlow();await checkRewardMusic();}
+    if(!tabletWebKit) {await checkNarration();await checkPlayFlow();await checkRewardMusic();}
   }
   assert.deepEqual(errors,[]);
 } finally {await browser.close();}

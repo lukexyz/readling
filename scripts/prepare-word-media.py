@@ -97,7 +97,7 @@ def prepare_audio():
     sounds:AUDIO_SOUNDS.filter(id=>id.length>1).map(id=>SOUNDS[id])}))"""
     readings = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", cmd], cwd=ROOT))
     local = threading.local()
-    speed = .58
+    examples = {s["example"] for s in readings["sounds"]}
 
     def prepare(entry):
         w = entry["word"]
@@ -134,8 +134,6 @@ def prepare_audio():
         for group in phones:
             offsets.append(frames[at].start * .01)
             at += len(group)
-        encode(data, audio / "words" / f"{w}.mp3")
-        encode(data, audio / "blends" / f"{w}.mp3", speed)
         for spec in readings["sounds"]:
             if spec["example"] != w:
                 continue
@@ -149,29 +147,17 @@ def prepare_audio():
             if len(segment)<160 or np.max(np.abs(segment))<30:
                 raise ValueError(f"Check the isolated sound {spec['id']} from {w}")
             encode_letter(segment, audio / "letters" / (spec["audio"]+".mp3"))
-        if "tale" in entry:
-            # CMU's bundled voice, generated once. Classroom playback needs no speech service.
-            dest = audio / "tales"
-            dest.mkdir(exist_ok=True)
-            tale_src = CACHE / f"tale-{w}.txt"
-            tale_src.write_text(entry["tale"], encoding="utf-8")
-            ffmpeg(["-f", "lavfi", "-i", f"flite=textfile=scripts/.voice-cache-rl4/tale-{w}.txt:voice=slt",
-                    "-af","volume=1.5","-c:a","libmp3lame","-b:a","64k",str(dest / f"{w}.mp3")])
-        return w, [round(s/speed, 3) for s in offsets[1:]]
 
-    cue_file = audio / "blends" / "cues.json"
-    old = json.loads(cue_file.read_text())
-    cues = {e["word"]: old[e["word"]] for e in STAGES[0]["words"]}
+    # Classroom extracts are independent of the narrator and her slow blends.
     with ThreadPoolExecutor(max_workers=4) as pool:
-        cues.update(pool.map(prepare, entries()))
-    cue_file.write_text(json.dumps(cues, indent=2)+"\n", encoding="utf-8")
-    print(f"Prepared {len(cues)} sets of blend timings.")
+        list(pool.map(prepare, (e for e in entries() if e["word"] in examples)))
+    print("Prepared the later isolated sounds.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sources", action="store_true", help="fetch originals and prepare the pictures")
-    parser.add_argument("--audio", action="store_true", help="align, level and encode the later recordings")
+    parser.add_argument("--audio", action="store_true", help="prepare only the later isolated sounds")
     args = parser.parse_args()
     if args.sources:
         with ThreadPoolExecutor(max_workers=8) as pool:

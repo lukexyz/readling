@@ -60,10 +60,10 @@ test('a later reader gets earlier stories and the missing word without resetting
   assert.equal(bookmark(other,cat,1),true);
   mergeAlbum(p,other);
   mergeAlbum(p,normalise(raw));
-  assert.equal(nextStory(p),undefined);
+  assert.equal(nextStory(p).id,'pot');
   assert.equal(p.stars,550);
   discover(p,findNext(p));
-  assert.equal(nextStory(p).id,'goat');
+  assert.equal(nextStory(p,'goat').id,'goat');
   assert.deepEqual(normalise({...p,stories:{cat:-1,unknown:2,goat:3}}).stories,{});
 });
 
@@ -118,7 +118,9 @@ test('post needs the same pattern in different independently matched words on se
 
 test('a sealed match earns one find without crediting a Memory answer, and opens the goat book',()=>{
   const p=readyAlbum(), original=p.stars, tasks=p.show.tasks;
-  assert.deepEqual(readableBooks(p).map(b=>b.id),['cat']);
+  const ready=readableBooks(p);
+  assert.equal(ready[0].id,'cat');
+  assert(!ready.some(b=>b.id==='goat'));
   assert(openLetter(p,offer(p)));
   const saved=normalise(JSON.parse(packAlbum(p)));
   assert.deepEqual(saved.letters,p.letters);
@@ -129,7 +131,7 @@ test('a sealed match earns one find without crediting a Memory answer, and opens
   assert.equal(saved.show.tasks,tasks+1);
   assert.equal(saved.cards.goat.reviews,0);
   assert.equal(saved.letters.goat.outcome,'matched');
-  assert.deepEqual(readableBooks(saved),books);
+  assert.deepEqual(readableBooks(saved).map(b=>b.id),[...ready.map(b=>b.id),'goat']);
   assert.equal(offer(saved).word,'toad');
 });
 
@@ -188,4 +190,47 @@ test('all content words in both pages are required, including the changed one',(
     }
     assert(readableBooks(p).includes(book));
   }
+});
+
+test('the early path opens a story by the second word and at least every four finds through 550 stars',()=>{
+  const p=newProfile(), dates=[];
+  let count=0;
+  while(p.stars<550) {
+    discover(p,findNext(p));
+    const ready=readableBooks(p);
+    if(ready.length===count) continue;
+    assert.equal(ready.length,count+1);
+    assert.equal(ready[count],books[count]);
+    dates.push(p.stars);
+    count++;
+  }
+  assert.deepEqual(dates.slice(0,4),[10,30,50,70]);
+  assert.ok(dates.at(-1)>=530);
+  assert.ok(dates.every((n,i)=>!i || n-dates[i-1]<=20));
+  assert.equal(new Set(books.map(b=>b.id)).size,books.length);
+  assert.equal(count,28);
+  const early=normalise({version:1,cards:{cat:{found:1},hat:{found:2}},stars:550});
+  assert.deepEqual(readableBooks(early).map(b=>b.id),['cat']);
+});
+
+test('a book always has a valid picture answer and keeps both page marks across reloads',()=>{
+  const p=newProfile();
+  for(let n=0;n<110;n++) discover(p,findNext(p));
+  for(const b of books) {
+    assert.equal(nextStory(p),b);
+    for(const [i,page] of b.pages.entries()) {
+      if(page.ask) {
+        assert.equal(new Set(page.choices).size,2);
+        assert.ok(page.choices.includes(page.answer));
+        assert.ok(page.choices.every(w=>WORDS.includes(w)));
+        assert.ok(page.picture.art.every(([w])=>WORDS.includes(w)));
+        assert.ok(storyWords(page.line).includes(page.answer));
+      }
+      assert.equal(bookmark(p,b,i),true);
+    }
+  }
+  const again=normalise(JSON.parse(packAlbum(p)));
+  assert.equal(nextStory(again),undefined);
+  assert.deepEqual(again.stories,p.stories);
+  assert.equal(again.stars,550);
 });

@@ -19,4 +19,5 @@ export const storyPages=[
 export const albumIntro='I turn the page. There is my word,';
 export const question='Which one goes on top?';
 export const retry='Read it again. Which one goes on top?';
+export const storyRetry='Have another look at the words. Try again.';
 export const storyKeyFor=line=>line.toLowerCase().match(/[a-z]+/g).join('-');

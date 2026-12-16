@@ -1,4 +1,5 @@
 import {ENTRIES, STAGES, WORDS, unitsOf} from './catalogue.js';
+import {woodlandBooks, fartherBooks} from './early-stories.js';
 
 // The y in puppy and the ee in bee use the same sound clip but are different
 // things to learn. Use the spelling too when looking for a familiar pattern.
@@ -149,26 +150,32 @@ export function setReadAloud(letter,checked,now=Date.now()) {
   if (now) letter[checked?'confirmed':'cleared'] = now;
 }
 
-// Each token is either a collected word or a connecting word we read together.
-export const sharedWords = new Set(['a','in','the','is','on']);
+// A reader can tap the dotted helper words. The pictured nouns must be finds.
+export const sharedWords = new Set([
+  'a','in','the','is','on','now','jumps','too','has','gets','hid','it','my','sat','taps',
+  'digs','up','for','with','ran','to','i','can','see','at','his','have','we','swap'
+]);
 export const books = [
+  {id:'cat', title:'The Cat and the Hat', pages:[
+    {line:'The hat is on the cat.', picture:'hat', top:'hat'},
+    {line:'The cat is on the hat.', picture:'cat', top:'cat'}
+  ]},
+  ...woodlandBooks,
   {id:'goat', title:'The Goat Who Forgot His Coat', pages:[
     {line:'A goat in a boat.', picture:'boat'},
     {line:'A goat in a coat.', picture:'coat'}
   ]},
-  {id:'cat', title:'The Cat and the Hat', pages:[
-    {line:'The hat is on the cat.', picture:'hat', top:'hat'},
-    {line:'The cat is on the hat.', picture:'cat', top:'cat'}
-  ]}
+  ...fartherBooks
 ];
 
 export function storyWords(line) {
   return line.toLowerCase().match(/[a-z]+/g);
 }
 
-function bookWords(book) {
-  return [...new Set(book.pages.flatMap(page => storyWords(page.line)).filter(word => !sharedWords.has(word)))];
-}
+const storyFinds = new Map(books.map(book=>[book,
+  [...new Set(book.pages.flatMap(page=>storyWords(page.line)).filter(word=>!sharedWords.has(word)))]
+]));
+function bookWords(book) {return storyFinds.get(book);}
 
 export function readableBooks(profile) {
   return books.filter(book => bookWords(book).every(word => profile.cards[word]));

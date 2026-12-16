@@ -1,4 +1,4 @@
-/* Readling's four engraved story plates share a sheet. */
+/* The first four engraved plates share a sheet. */
 .story-plate {
   display:block;aspect-ratio:3/2;width:100%;
   background:url("./assets/storybook.webp") no-repeat 0 0 / 200% 200%;
@@ -7,6 +7,20 @@
 .plate-coat {background-position:100% 0}
 .plate-hat {background-position:0 100%}
 .plate-cat {background-position:100% 100%}
+.story-plate.vignette {
+  position:relative;overflow:hidden;isolation:isolate;border-radius:10px;
+  background:linear-gradient(#e1efea,#fff9dc 65%,#e3ecbc 85%);
+}
+.vignette.scene-dusk {background:linear-gradient(#92a1c0,#f0d9c9 63%,#e7d89c)}
+.vignette.scene-rose {background:linear-gradient(#f7dfcd,#fff5d8 65%,#efd786)}
+.vignette.scene-rain {background:linear-gradient(#c2dadf,#f2efd6 70%,#bfcc9e)}
+.vignette.scene-sea,.vignette.scene-pond {background:linear-gradient(#c7e4ec,#fbf5dc 64%,#d2e4d4)}
+.vignette .book-landscape {position:absolute;width:100%;inset:0}
+.vignette img {
+  position:absolute;aspect-ratio:1;mix-blend-mode:multiply;filter:contrast(1.48) brightness(1.06);
+  mask-image:radial-gradient(ellipse closest-side,#000 93%,transparent 104%);
+}
+.vignette::after {content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #664e2929}
 .story-link {
   display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:6px 12px;
   background:var(--sage);border:1px solid #c6cdb9;border-radius:12px;font-size:16px;font-weight:850;
@@ -39,6 +53,9 @@ main.wrap:has(.letter-game,.story-reader,.bookshelf) {padding-block:clamp(8px,2d
 .bookshelf,.story-reader,.letter-game {text-align:center}
 :is(.bookshelf,.story-reader,.letter-game) h1 {font-size:clamp(30px,min(4vw,6dvh),50px);margin:8px auto clamp(15px,3dvh,28px)}
 .book-list {display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(20px,4vw,50px);margin:26px auto}
+.book-list:has(> :nth-child(3)) {
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(235px,100%),1fr));gap:24px 18px;
+}
 .book-cover {
   display:grid;justify-items:center;align-content:space-between;gap:18px;
   width:min(390px,42vw);padding:22px 22px 24px 35px;border:1px solid #baad87;border-radius:6px 17px 17px 6px;
@@ -49,6 +66,11 @@ main.wrap:has(.letter-game,.story-reader,.bookshelf) {padding-block:clamp(8px,2d
 .book-cover strong {font:clamp(23px,2.3vw,32px)/1.15 var(--serif);letter-spacing:-.04em}
 .book-cover>span:last-child,.story-flap span {display:flex;align-items:center;justify-content:center;gap:8px;font-weight:850}
 .book-cover:hover {border-color:var(--ochre)}
+.book-list:has(> :nth-child(3)) .book-cover {width:100%;gap:10px;padding:14px 14px 16px 28px}
+.book-list:has(> :nth-child(3)) strong {font-size:clamp(20px,2.3vw,27px);text-wrap:balance}
+.book-cover:nth-child(4n+2) {--deep:#814b3b}
+.book-cover:nth-child(4n+3) {--deep:#475a75}
+.book-cover:nth-child(4n) {--deep:#705064}
 .bookshelf>p,.story-tip {color:var(--sub)}
 .book-spread {
   position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
@@ -88,6 +110,8 @@ main.wrap:has(.letter-game,.story-reader,.bookshelf) {padding-block:clamp(8px,2d
 .story-reader>.actions {margin-top:clamp(17px,3dvh,32px)}
 .place-question {max-width:100%}
 .place-question p {font-size:clamp(17px,1.9vw,24px);font-weight:800;text-wrap:balance}
+.story-hear {display:inline-grid;place-items:center;vertical-align:middle;width:44px;height:44px;margin-left:5px;border:1px solid #aab79c;border-radius:50%;background:#fffdf4}
+.story-hear:hover {background:var(--sage)}
 .place-options,.letter-options {display:flex;gap:clamp(9px,1.8vw,24px);align-items:center;justify-content:center}
 .place-options {margin-top:20px}
 .place-object {

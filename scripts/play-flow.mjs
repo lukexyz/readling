@@ -198,7 +198,21 @@ async function checkReadingAdventures() {
   assert.equal(past.stars,550);
   assert.equal(past.stories.cat,2);
   await act(returning,'home');
-  assert.equal(await returning.locator('.hero [data-act=open-book]').count(),0);
+  await returning.locator('.hero [data-book=pot]').click();
+  if(!tabletWebKit) {
+    await act(returning,'hear-question');
+    await heard(returning,'/assets/audio/stories/which-one-goes-on-top');
+  }
+  await returning.locator('[data-act=pick-story][data-word=log]').click();
+  assert.equal((await saved(returning)).stories.pot,undefined);
+  await returning.locator('[data-act=pick-story][data-word=pot]').click();
+  await returning.locator('.story-art .vignette').waitFor();
+  await returning.reload();
+  assert.match(await returning.locator('.story-sentence').innerText(),/hat is on the pot!/i);
+  await returning.locator('[data-act=pick-story][data-word=hat]').click();
+  assert.equal((await saved(returning)).stories.pot,2);
+  await act(returning,'home');
+  await returning.locator('.hero [data-book=bug]').waitFor();
   await act(returning,'discover');
   await returning.locator('.copy-word[aria-label="goat"]').waitFor();
   await returning.context().close();

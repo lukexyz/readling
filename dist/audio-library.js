@@ -3,7 +3,7 @@ import { AUDIO_SOUNDS, SOUNDS, displaySound } from './phonics.js';
 import { PROMPTS } from './voice-lines.js';
 import { voiceFiles as earlierNarration } from './assets/audio/narrator/catalogue.js';
 import { books, storyWords } from './adventures.js';
-import { storyPages, albumIntro, question, retry, storyKeyFor } from './story-lines.js';
+import { storyPages, albumIntro, question, retry, storyRetry, storyKeyFor } from './story-lines.js';
 import { STAR_PIANO_NOTES } from './star-piano.js';
 
 export const GROUPS = {
@@ -25,7 +25,9 @@ function clip(group, key, label, text, path, extra = {}) {
   return { id: group + '-' + key, group, label, text, path: path.replace(/^\.\//, '/'), ...extra };
 }
 
-const stories = [...new Set([...books.flatMap(b=>b.pages),...storyPages].map(p=>p.line)),albumIntro];
+const pages=books.flatMap(b=>b.pages);
+const stories = [...new Set([...pages,...storyPages].map(p=>p.line)),albumIntro];
+const storyDialogue = [...new Set([...stories,question,retry,storyRetry,...pages.map(p=>p.ask).filter(Boolean)])];
 const spokenWords = [...new Set([...WORDS,...stories.flatMap(storyWords)])];
 const narrator = {source:'Ana Rita · ElevenLabs'};
 export const CLIPS = [
@@ -37,7 +39,7 @@ export const CLIPS = [
   ...WORDS.map(w => clip('blend', w, w, w, '/assets/audio/blends/'+w+'.mp3', {...narrator,units:unitsOf(w).map(u=>u.letters)})),
   ...spokenWords.map(w => clip('word', w, w, w, '/assets/audio/words/'+w+'.mp3', narrator)),
   ...Object.entries(TALES).map(([w,line]) => clip('tale', w, w, line, '/assets/audio/tales/'+w+'.mp3', narrator)),
-  ...[...stories,question,retry].map(line => clip('tale', 'story-'+storyKeyFor(line), line, line,
+  ...storyDialogue.map(line => clip('tale', 'story-'+storyKeyFor(line), line, line,
     '/assets/audio/stories/'+storyKeyFor(line)+'.mp3', narrator)),
   ...Object.entries(PROMPTS).map(([id, line]) => clip('prompt', id, promptNames[id], line, '/assets/audio/prompts/'+id+'.mp3', narrator)),
   ...Object.entries(earlierNarration).map(([id,path]) => clip('backup',id,id,

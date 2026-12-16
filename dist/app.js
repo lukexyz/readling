@@ -5,7 +5,7 @@ import {createPracticeTimer,practiceControls} from './practice.js';
 import {badgeArt,mountPocketTrail} from './pocket-trail.js';
 import {mountCelebrationCards} from './celebration-cards.js';
 import {PROMPTS, recording, VOICE_REVISION} from './voice-lines.js';
-import {question, retry, storyKeyFor} from './story-lines.js';
+import {question, retry, storyRetry, storyKeyFor} from './story-lines.js';
 import {SOUNDS,displaySound} from './phonics.js';
 import {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, BADGES_PER_STAGE, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, answerLetter, dueWords, reviewQueue, pictureChoices, recordRead, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData} from './game.js';
 import {bookmark, nextStory, openLetter, planLetter, readingDay, readableBooks, setReadAloud, storyWords} from './adventures.js';
@@ -869,22 +869,24 @@ function dispatch(act,el) {
   switch(act) {
     case 'home':case 'album':case 'review':case 'scene':case 'stickers':case 'stories':go(act);break;
     case 'open-book':go('story/'+el.dataset.book);break;
-    case 'hear-story':case 'hear-token':{
+    case 'hear-story':case 'hear-token':case 'hear-question':{
       if(!story)break;
       const word=el.dataset.word;
       if(word) {playClip('words',word);break;}
       const page=story.book.pages[story.index];
-      readStoryLine(page.line,page.top && !story.shown ? ()=>readStoryLine(question) : undefined);
+      const prompt=page.ask||question;
+      if(act==='hear-question') readStoryLine(prompt);
+      else readStoryLine(page.line,(page.top||page.answer) && !story.shown ? ()=>readStoryLine(prompt) : undefined);
       break;
     }
-    case 'lift-flap':case 'put-on-top':case 'turn-page':{
+    case 'lift-flap':case 'put-on-top':case 'pick-story':case 'turn-page':{
       if(!story)break;
       const page=story.book.pages[story.index];
       stopSound();
       if(act==='turn-page' && story.shown) {
         story.index=(story.index+1)%story.book.pages.length;
         story.shown=false;story.retry=false;
-      } else if(act==='put-on-top' && page.top!==el.dataset.word) {
+      } else if((act==='put-on-top'||act==='pick-story') && (page.top||page.answer)!==el.dataset.word) {
         story.retry=true;
       } else {
         story.shown=true;
@@ -892,8 +894,9 @@ function dispatch(act,el) {
       }
       render();main.focus({preventScroll:true});
       const again=story.retry && !story.shown;
-      announce(again?retry:story.book.pages[story.index].line);
-      if(again && profile.settings.voice) readStoryLine(retry);
+      const hint=page.ask?storyRetry:retry;
+      announce(again?hint:story.book.pages[story.index].line);
+      if(again && profile.settings.voice) readStoryLine(hint);
       break;
     }
     case 'open-letter':{

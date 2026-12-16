@@ -1,0 +1,163 @@
+/* Readling's four engraved story plates share a sheet. */
+.story-plate {
+  display:block;aspect-ratio:3/2;width:100%;
+  background:url("./assets/storybook.webp") no-repeat 0 0 / 200% 200%;
+  mix-blend-mode:multiply;
+}
+.plate-coat {background-position:100% 0}
+.plate-hat {background-position:0 100%}
+.plate-cat {background-position:100% 100%}
+.story-link {
+  display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:6px 12px;
+  background:var(--sage);border:1px solid #c6cdb9;border-radius:12px;font-size:16px;font-weight:850;
+}
+.story-kit {background:#f6ebcf}
+.post-actions {display:flex;align-items:center;gap:6px 15px;flex-wrap:wrap}
+.post-actions [data-act=discover] {
+  background:none;border:0;font-weight:850;min-height:44px;padding:4px 6px;text-decoration:underline;text-underline-offset:4px;
+}
+.story-kit .story-plate {width:clamp(90px,10vw,130px);flex:none}
+@media (min-width:930px) {
+  .kit-grid:has(.story-kit) {grid-template-columns:repeat(3,1fr)}
+  .kit-grid:has(.story-kit) .kit {padding:14px;gap:11px}
+  .kit-grid:has(.story-kit) .kit>img {width:82px}
+  .kit-grid:has(.story-kit) .circle-arrow {display:none}
+}
+@media (min-width:591px) and (max-width:929px) {
+  .story-kit {grid-column:1/-1;min-height:95px}
+}
+
+main.wrap:has(.letter-game,.story-reader,.bookshelf) {padding-block:clamp(8px,2dvh,24px) 12px}
+.bookshelf,.story-reader,.letter-game {text-align:center}
+:is(.bookshelf,.story-reader,.letter-game) h1 {font-size:clamp(30px,min(4vw,6dvh),50px);margin:8px auto clamp(15px,3dvh,28px)}
+.book-list {display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(20px,4vw,50px);margin:26px auto}
+.book-cover {
+  display:grid;justify-items:center;align-content:space-between;gap:18px;
+  width:min(390px,42vw);padding:22px 22px 24px 35px;border:1px solid #baad87;border-radius:6px 17px 17px 6px;
+  background:linear-gradient(to right,var(--deep) 12px,#e6bc63 12px 15px,#f9f0d5 15px);
+  box-shadow:0 4px #fffbea,0 6px #c2b99d,0 12px 18px #4935101a;
+}
+.book-cover .story-plate {width:min(100%,52dvh);border-radius:8px}
+.book-cover strong {font:clamp(23px,2.3vw,32px)/1.15 var(--serif);letter-spacing:-.04em}
+.book-cover>span:last-child,.story-flap span {display:flex;align-items:center;justify-content:center;gap:8px;font-weight:850}
+.book-cover:hover {border-color:var(--ochre)}
+.bookshelf>p,.story-tip {color:var(--sub)}
+.book-spread {
+  position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  background:#284c39;border:1px solid #173926;padding:clamp(7px,1vw,13px);
+  border-radius:15px;box-shadow:0 4px 0 #1d382b,0 15px 30px #3c32121a;
+}
+.book-leaf {
+  min-width:0;min-height:clamp(240px,50dvh,474px);padding:clamp(12px,2vw,27px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  isolation:isolate;background-color:#fff9e9;
+}
+.story-words {
+  position:relative;border-radius:6px 9px 4px 6px;
+  background-image:linear-gradient(to left,#70541d22,transparent 9%);
+}
+.story-words::before {
+  content:"";position:absolute;top:0;left:8%;width:23px;height:clamp(28px,5dvh,55px);
+  background:#bd5b39;clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%);
+}
+.story-art {
+  border-radius:9px 6px 6px 4px;background-image:linear-gradient(to right,#70541d22,transparent 9%);
+}
+.story-art .story-plate {max-width:min(100%,62dvh);border-radius:8px}
+.story-sentence {font:700 clamp(31px,3.4vw,49px)/1.42 var(--sans);text-wrap:balance;margin:10px 0}
+.read-token {background:none;border:0;padding:0 .03em;min-height:44px;border-radius:7px}
+.read-token:hover,.read-token:focus-visible {background:#f4dfa4}
+.shared-token {text-decoration:underline dotted #918969 2px;text-underline-offset:.16em}
+.swap-initial {background:#f8db88;border-radius:5px}
+.story-tip {font-size:15px}
+.story-flap {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  width:95%;min-height:80%;border:1px solid #b3bf9e;border-radius:12px;
+  background:#e0e9d8;color:var(--deep);box-shadow:inset 0 0 0 6px #edf1df,0 3px 0 #b3bf9e;
+  padding:18px 8px;font-size:clamp(16px,1.6vw,21px);
+}
+.story-flap img {height:clamp(78px,18dvh,173px)}
+.story-reader>.actions {margin-top:clamp(17px,3dvh,32px)}
+.place-question {max-width:100%}
+.place-question p {font-size:clamp(17px,1.9vw,24px);font-weight:800;text-wrap:balance}
+.place-options,.letter-options {display:flex;gap:clamp(9px,1.8vw,24px);align-items:center;justify-content:center}
+.place-options {margin-top:20px}
+.place-object {
+  width:clamp(64px,13vw,180px);padding:6px;aspect-ratio:1;
+  background:#f8edcd;border:1px dashed #998d67;border-radius:10px;box-shadow:0 4px 0 #43361c24;
+}
+.place-object:hover {background:#f6da94}
+.place-object img {display:block;width:100%;mix-blend-mode:multiply}
+.letter-game {
+  background:linear-gradient(#fffdf6,#fbf7e6);border:1px solid var(--line);border-radius:19px;
+  padding:clamp(14px,3.5dvh,36px) 12px; margin-top:10px;
+}
+.letter-desk {display:flex;align-items:center;justify-content:center;gap:20px;flex-direction:column}
+.mail {position:relative;width:min(64vw,470px);padding-bottom:clamp(45px,8dvh,88px)}
+.notepaper {
+  background:#fffdf5;position:relative;margin:0 5%;border:1px solid #c2ac72;
+  border-radius:9px;box-shadow:inset 0 0 0 6px #faf3dc,0 0 13px #5a440e1a;
+  padding:clamp(12px,2dvh,22px) 14px clamp(26px,4dvh,42px);
+}
+.notepaper .word-print .grapheme {min-width:0;height:clamp(70px,15dvh,124px)}
+.pocket-fold {
+  display:grid;place-items:center;position:absolute;bottom:0;inset-inline:0;height:44%;
+  border:1px solid #ba9749;border-radius:6px;
+  background:linear-gradient(24deg,#f2d694 49%,#bd9b53 50%,transparent 50.3%) left/50% 100% no-repeat,
+    linear-gradient(-24deg,#f2d694 49%,#bd9b53 50%,transparent 50.3%) right/50% 100% no-repeat,#e6c16e;
+  clip-path:polygon(0 0,50% 42%,100% 0,100% 100%,0 100%);
+}
+.pocket-fold span {
+  display:grid;place-items:center;width:clamp(30px,6dvh,50px);aspect-ratio:1;border-radius:50%;margin-top:6%;
+  background:#9b3d2b;color:#feebbd;box-shadow:inset 0 0 0 3px #b8543b,0 2px 1px #734d26;
+}
+.mail-hare {position:absolute;right:100%;bottom:-2%;width:25%;height:75%;object-fit:contain;object-position:bottom}
+.letter-game .actions {margin-top:clamp(18px,3.6dvh,38px)}
+.letter-result {align-items:center;gap:12px;flex-wrap:wrap}
+.letter-result label {display:flex;align-items:center;gap:7px;font-weight:800;min-height:40px}
+.letter-result input {width:21px;height:21px;accent-color:var(--deep)}
+@media(min-width:760px) and (orientation:landscape) {
+  .picking .letter-desk {flex-direction:row;gap:4%;min-height:35dvh}
+  .picking .mail {width:min(34vw,420px)}
+  .picking .mail-hare {display:none}
+  .letter-options .place-object {width:clamp(96px,12.6vw,165px)}
+}
+@media(max-width:759px), (orientation:portrait) {
+  .book-spread {grid-template-columns:1fr;max-width:650px;margin:auto}
+  .book-leaf {min-height:0;gap:8px;border-radius:6px}
+  .story-words {background-image:linear-gradient(to top,#70541d19,transparent 12%)}
+  .story-words::before {height:22px;width:15px;left:3%}
+  .story-art {background-image:linear-gradient(to bottom,#70541d1f,transparent 12%);min-height:clamp(180px,37dvh,405px)}
+  .story-sentence {margin:0;line-height:1.2;font-size:clamp(28px,5.6vw,37px)}
+  .story-flap {gap:10px}
+  .story-flap img {height:clamp(76px,14dvh,160px)}
+  .story-art .story-plate {max-width:min(100%,49dvh)}
+  .place-object {width:clamp(75px,23vw,166px)}
+  .letter-options {gap:2.2vw}
+}
+@media(max-width:590px) {
+  .story-reader h1 {font-size:clamp(22px,6vw,27px);margin:4px auto 14px;text-wrap:balance}
+  .story-art {min-height:clamp(160px,32dvh,325px)}
+  .story-words {gap:5px}
+  .story-reader>.actions {margin-top:16px;gap:7px}
+  .story-reader>.actions .btn {font-size:14px;padding:9px 11px}
+  .book-list {gap:23px}
+  .book-cover {width:min(100%,350px);gap:10px;padding:14px 15px 16px 26px}
+  .book-cover .story-plate {width:180px}
+  .letter-game .actions .btn {font-size:14px;padding:9px}
+  .letter-game .actions {gap:6px}
+}
+@media(max-height:690px) and (orientation:landscape) {
+  :is(.bookshelf,.story-reader,.letter-game) h1 {font-size:28px;margin:2px auto 10px}
+  .book-leaf {min-height:clamp(195px,46dvh,310px);gap:8px;padding:9px}
+  .story-words::before {height:25px;width:16px}
+  .story-sentence {font-size:clamp(27px,3.2vw,33px);margin:0}
+  .book-list {margin:14px auto}
+  .book-cover {gap:8px;padding-block:14px}
+  .letter-game {margin:0;padding:12px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .story-art .story-plate,.letter-options,.notepaper {animation:unfold .36s ease-out both}
+  .swap-initial {display:inline-block;animation:unfold .38s ease-out both}
+  @keyframes unfold {from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+}

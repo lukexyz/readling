@@ -4,6 +4,7 @@ import {woodlandByKey,woodlandShots} from './woodland.js';
 import {prismByFamily,prismShots} from './prism.js';
 import {STAGES, ENTRIES, WORDS, TALES, CLASS_SOUNDS, unitsOf, soundsOf} from './catalogue.js';
 import {SOUNDS} from './phonics.js';
+import {mergeLetter, nextDiscovery, readLetter} from './adventures.js';
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
 const starterSounds=[...new Set(STAGES[0].entries.flatMap(e=>e.sounds))].sort().join('');
@@ -55,7 +56,7 @@ function inkForWord(raw, word) {
   });
 }
 function newProfile() {
-  return {version:1, cards:{}, sounds:{}, stars:0, lesson:null, scene:[], show:{picks:[],tasks:0},
+  return {version:1, cards:{}, sounds:{}, letters:{}, stars:0, lesson:null, scene:[], show:{picks:[],tasks:0},
     settings:{voice:true, sparkles:true, fanfare:true, memoryFirst:true, sounds:[...CLASS_SOUNDS]}};
 }
 function normalise(raw) {
@@ -64,12 +65,15 @@ function normalise(raw) {
   // Albums saved before sounds were tracked kept one box and date per word.
   const tracked=raw.sounds && typeof raw.sounds==='object';
   for (const word of WORDS) {
+    const letter=readLetter(word,raw.letters?.[word]);
+    if(letter) p.letters[word]=letter;
     const card=raw.cards?.[word];
     if (!card || typeof card!=='object') continue;
     const box=clamp(Math.floor(num(card.box)),0,4);
     p.cards[word]={
       found:num(card.found,now), due:!tracked && box?0:num(card.due),
       reviews:tally(card.reviews), reviewed:num(card.reviewed),
+      ...(num(card.firstMatch)>0 && card.firstMatch<=card.reviewed?{firstMatch:card.firstMatch}:{}),
       ...(['independent','hint','retry'].includes(card.lastRead)?{lastRead:card.lastRead}:{}),
       assisted:!!card.assisted, ink:inkForWord(card.ink,word)
     };
@@ -132,12 +136,13 @@ function availableWords(p, number) {
     .flatMap(s=>s.stage.entries.filter(e=>e.sounds.every(c=>allowed.has(c))).map(e=>e.word));
 }
 function findNext(p, number, bonusOnly=false) {
-  // First offer the new collection when it opens. Earlier open pages still deal every remaining card.
+  // Explicit album choices keep their printed order. The main path can look back.
   const available=availableWords(p,number).filter(w=>!p.cards[w]);
   const latest=ENTRIES.get(available.at(-1))?.stage;
   const page=available.filter(w=>ENTRIES.get(w).stage===latest);
   if(bonusOnly) return page.find(w=>ENTRIES.get(w).bonus);
-  return page.find(w=>!ENTRIES.get(w).bonus) || page[0];
+  const usual=page.find(w=>!ENTRIES.get(w).bonus) || page[0];
+  return number ? usual : nextDiscovery(p,available,usual);
 }
 function getLevel(p) {return 1+Math.floor(Object.keys(p.cards).length/3);}
 function startLesson(p,word) {
@@ -164,6 +169,23 @@ function collect(p, now=Date.now()) {
   const unlocked=after.findLast((s,index)=>s.open && !before[index].open);
   return {word:l.word, fresh:!existing, levelUp:!existing && Object.keys(p.cards).length%3===0,
     badgeEarned:after[i].badgeRank>before[i].badgeRank?after[i].badgeRank:0, unlocked:unlocked?.stage.number ?? null};
+}
+
+// A letter is a first look at new print, never a Memory review. Only a
+// successful first match bypasses tracing, using the same reward path as a find.
+function answerLetter(p, word, picked, now=Date.now()) {
+  const letter=p.letters[word];
+  if(letter?.outcome!=='open' || p.lesson || p.cards[word] ||
+     (picked!==null && !letter.options.includes(picked)) || !startLesson(p,word)) return null;
+  delete letter.options;
+  if(picked!==word) {
+    letter.outcome=picked===null?'practice':'retry';
+    p.lesson.help=true;
+    return {practice:true};
+  }
+  letter.outcome='matched';
+  p.lesson.i=word.length;
+  return collect(p,now);
 }
 // Memory matches a word to its picture, so it needs two finds. A new or missed word gets its own
 // quick check. Each sound that is due then brings back the word with that sound that has rested longest,
@@ -234,6 +256,11 @@ function recordRead(p, word, {picked=word, asked=[], heard=false}={}, now=Date.n
     }
   }
   card.due=unaided?0:now+SOON;
+  if(!card.firstMatch) {
+    // Before letters existed we still kept the most recent independent match.
+    if(card.lastRead==='independent' && card.reviewed) card.firstMatch=card.reviewed;
+    else if(unaided) card.firstMatch=now;
+  }
   card.lastRead=picked!==word?'retry':unaided?'independent':'hint';
   card.reviews++; card.reviewed=now; card.assisted=!unaided; p.stars++;
   return unaided;
@@ -259,8 +286,12 @@ function addToShow(p, id) {
 function mergeAlbum(p, other) {
   const wasEmpty=!Object.keys(p.cards).length;
   for(const w of WORDS) {
+    if(other.letters[w]) p.letters[w]=mergeLetter(p.letters[w],other.letters[w]);
     const theirs=other.cards[w], ours=p.cards[w];
-    if(theirs && (!ours || Math.max(theirs.found,theirs.reviewed)>Math.max(ours.found,ours.reviewed))) p.cards[w]=theirs;
+    if(!theirs) continue;
+    if(!ours || Math.max(theirs.found,theirs.reviewed)>Math.max(ours.found,ours.reviewed)) p.cards[w]={...theirs};
+    const first=Math.min(ours?.firstMatch || Infinity,theirs.firstMatch || Infinity);
+    if(Number.isFinite(first)) p.cards[w].firstMatch=first;
   }
   for(const c of CLASS_SOUNDS) {
     const theirs=other.sounds[c], ours=p.sounds[c];
@@ -304,4 +335,4 @@ function pathData(points) {
   const path='M'+points.map(p=>p.join(' ')).join(' L');
   return points.length===1?path+' l0.05 0':path;
 }
-export {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, dueWords, reviewQueue, pictureChoices, recordRead, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData};
+export {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, answerLetter, dueWords, reviewQueue, pictureChoices, recordRead, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData};

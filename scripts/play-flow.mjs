@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {chromium,devices,webkit} from 'playwright-core';
 import worker from '../dist/server/index.js';
-import {KEY,STAGES,SHOW,unitsOf,newProfile,findNext,startLesson,collect} from '../dist/game.js';
+import {KEY,STAGES,SHOW,DAY,unitsOf,newProfile,findNext,startLesson,collect,recordRead} from '../dist/game.js';
 import {flowerShots} from '../dist/gardens.js';
 
 const dist=new URL('../dist/',import.meta.url), origin='http://readling.test';
@@ -85,6 +85,47 @@ function before(target) {
   const p=newProfile();p.settings.sparkles=false;p.settings.voice=false;p.settings.memoryFirst=false;
   while(findNext(p)!==target){const w=findNext(p);assert(w,'Target reachable: '+target);startLesson(p,w);p.lesson.i=w.length;collect(p);}
   return p;
+}
+async function checkReadingAdventures() {
+  const seed=before('bike');
+  recordRead(seed,'boat',{},Date.now()-DAY);
+  recordRead(seed,'coat');
+  const page=await openGame(seed,'reduce',{viewport:{width:1024,height:680},hasTouch:true});
+  const choose=word=>page.locator('button.place-object[data-word="'+word+'"]').click();
+  await act(page,'open-letter');
+  await page.reload();
+  await page.locator('.notepaper [aria-label="goat"]').waitFor();
+  assert.equal(await page.locator('.letter-options img').count(),0);
+  assert.equal(await page.locator('#shelf').isVisible(),false);
+  await act(page,'letter-turn');
+  await picture(page,'goat','.letter-options');
+  await choose('goat');
+  const result=await saved(page);
+  assert.equal(result.stars,seed.stars+5);
+  assert.equal(result.letters.goat.outcome,'matched');
+  await act(page,'open-book');
+  await act(page,'lift-flap');
+  await page.locator('.plate-boat').waitFor();
+  await act(page,'turn-page');
+  assert.match(await page.locator('.story-sentence').innerText(),/coat/);
+  assert.equal(await page.locator('.story-art .story-plate').count(),0);
+  await act(page,'lift-flap');
+  await page.locator('.plate-coat').waitFor();
+  await act(page,'stories');
+  const cover=await page.locator('.book-cover .plate-hat').boundingBox();
+  assert.ok(cover?.width>160,'the book cover has visible artwork');
+  await page.locator('[data-book=cat]').click();
+  await choose('cat');
+  assert.match(await page.locator('.place-question').innerText(),/again/);
+  await choose('hat');
+  await act(page,'turn-page');
+  await page.setViewportSize({width:768,height:1024});
+  await choose('cat');
+  await page.locator('.plate-cat').waitFor();
+  assert.equal((await saved(page)).stars,result.stars,'story turns do not award extra stars');
+  await act(page,'home');
+  assert.equal(await page.locator('[data-act=open-letter]').count(),0);
+  await page.context().close();
 }
 async function checkHomeScreenUpdates() {
   const p=await openGame(before('mat'));
@@ -1158,6 +1199,7 @@ try {
     await checkRewardMusic();
     console.log('Reward music passed discovery and Memory in '+(tabletWebKit?'WebKit':'Chromium')+'.');
   } else {
+    await checkReadingAdventures();
     await checkReadingRevisions();
     await checkWritingAlignment();
     await checkHomeScreenUpdates();

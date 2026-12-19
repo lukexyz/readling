@@ -100,8 +100,28 @@ async function checkNarration() {
   await heard(page,'/assets/audio/stories/i-turn-the-page-there-is-my-word');
   await heard(page,'/assets/audio/words/ship');
   await page.goto(origin+'/numberling/#market');
+  await page.evaluate(()=>{
+    window.deviceSpeech=[];
+    speechSynthesis.speak=utterance=>window.deviceSpeech.push(utterance.text);
+  });
+  const first='**/voice/picnic-before-5.mp3*';
+  let attempts=0;
+  await page.route(first,route=>{attempts++;return route.abort();});
   await act(page,'hear');
-  await heard(page,'/numberling/voice/picnic-before-5');
+  await page.locator('#audio-notice').waitFor();
+  assert.equal(attempts,2);
+  assert.deepEqual(await page.evaluate(()=>window.played),[]);
+  await page.unroute(first);
+  // Dropping the second part of an order must not repeat the first part.
+  await page.route('**/voice/market/more.mp3*',route=>route.abort(),{times:1});
+  await act(page,'hear');
+  await heard(page,'/numberling/voice/number-1');
+  assert.deepEqual(await page.evaluate(()=>window.played.slice(0,3)),[
+    '/numberling/voice/picnic-before-5.mp3','/numberling/voice/market/more.mp3','/numberling/voice/number-1.mp3'
+  ]);
+  assert.equal(await page.locator('#audio-notice').isVisible(),false);
+  assert.deepEqual(await page.evaluate(()=>window.deviceSpeech),[]);
+  await page.evaluate(()=>{window.played=[];});
   await page.locator('[data-stall=picnic]').click();
   await heard(page,'/numberling/voice/market/table');
   await act(page,'begin');
@@ -251,6 +271,21 @@ async function checkReadingAdventures() {
   assert.ok(cover?.width>160,'the book cover has visible artwork');
   await page.locator('[data-book=cat]').click();
   if(!tabletWebKit) {
+    // A dropped sentence must not switch narrators or skip ahead to the question.
+    await page.evaluate(()=>{
+      window.deviceSpeech=[];
+      speechSynthesis.speak=utterance=>window.deviceSpeech.push(utterance.text);
+    });
+    const sentence='**/stories/the-hat-is-on-the-cat.mp3*';
+    const beforeFailure=await page.evaluate(()=>window.played);
+    let attempts=0;
+    await page.route(sentence,route=>{attempts++;return route.abort();});
+    await act(page,'hear-story');
+    await page.locator('#toast:visible').filter({hasText:'Tap again'}).waitFor();
+    assert.equal(attempts,2);
+    assert.deepEqual(await page.evaluate(()=>window.played),beforeFailure);
+    await page.unroute(sentence);
+    await page.route(sentence,route=>route.abort(),{times:1});
     await act(page,'hear-story');
     await heard(page,'/assets/audio/stories/the-hat-is-on-the-cat');
     for(const word of ['the','hat','is','on','cat']) {
@@ -260,6 +295,7 @@ async function checkReadingAdventures() {
     await act(page,'hear-story');
     await heard(page,'/assets/audio/stories/which-one-goes-on-top');
     assert.equal(await page.evaluate(()=>window.played.filter(path=>path.endsWith('/which-one-goes-on-top.mp3')).length),1);
+    assert.deepEqual(await page.evaluate(()=>window.deviceSpeech),[]);
   }
   await choose('cat');
   assert.match(await page.locator('.place-question').innerText(),/again/);

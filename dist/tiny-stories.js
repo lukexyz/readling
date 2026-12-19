@@ -1,5 +1,5 @@
 import {albumIntro, storyKeyFor, storyPages} from './story-lines.js';
-import {recording} from './voice-lines.js';
+import {playRecording,recording} from './voice-lines.js';
 
 const storyKey='readling.wordwoods.v1';
 const get=id=>document.getElementById(id);
@@ -13,30 +13,21 @@ function cancelSound(){
   playback++;
   clip.onended=clip.onerror=null;
   clip.pause();
-  window.speechSynthesis?.cancel();
 }
-function fallback(line){
-  if(!window.speechSynthesis){get('story-status').textContent='Sentence audio is unavailable in this browser. Tap an underlined word to hear it.';return;}
-  const speech=new SpeechSynthesisUtterance(line);speech.lang='en-GB';speech.rate=.86;
-  speech.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))get('story-status').textContent='Sentence audio is unavailable. Tap an underlined word to hear it.';};
-  speechSynthesis.speak(speech);
-}
-function play(files,line){
+function play(files){
   cancelSound();
   const id=playback;
   get('story-status').textContent='';
   function failed(){
     if(id!==playback)return;
     cancelSound();
-    fallback(line);
+    get('story-status').textContent='That sound could not play. Tap again to retry.';
   }
   function next(){
     if(id!==playback || !files.length)return;
-    clip.src=files.shift();
-    clip.play().catch(failed);
+    playRecording(clip,files.shift(),failed);
   }
   clip.onended=next;
-  clip.onerror=failed;
   next();
 }
 function showPage(){
@@ -46,7 +37,7 @@ function showPage(){
     if(!/^[a-z]+$/i.test(part)){sentence.append(part);continue;}
     const word=part.toLowerCase(),button=document.createElement('button');button.type='button';button.className='story-word';
     button.textContent=part;button.setAttribute('aria-label','Hear '+word);
-    button.onclick=()=>play([recording('words',word)],word);sentence.append(button);
+    button.onclick=()=>play([recording('words',word)]);sentence.append(button);
   }
   const pictures=get('pictures');pictures.replaceChildren();pictures.dataset.scene=scene;
   for(const word of words){
@@ -75,7 +66,7 @@ get('listen').onclick=()=>{
   const {line,albumWord}=pages[at];
   const files=[recording('stories',storyKeyFor(albumWord?albumIntro:line))];
   if(albumWord)files.push(recording('words',albumWord));
-  play(files,line);
+  play(files);
 };
 get('reveal').onclick=()=>{
   const open=get('pictures').hidden;get('pictures').hidden=!open;get('cover').hidden=open;

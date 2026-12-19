@@ -4,7 +4,7 @@ import {prepareStarPiano, playStarNote, stopStarPiano} from './star-piano.js';
 import {createPracticeTimer,practiceControls} from './practice.js';
 import {badgeArt,mountPocketTrail} from './pocket-trail.js';
 import {mountCelebrationCards} from './celebration-cards.js';
-import {PROMPTS, recording, VOICE_REVISION} from './voice-lines.js';
+import {playRecording, recording, VOICE_REVISION} from './voice-lines.js';
 import {question, retry, storyRetry, storyKeyFor} from './story-lines.js';
 import {SOUNDS,displaySound} from './phonics.js';
 import {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, BADGES_PER_STAGE, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, answerLetter, dueWords, reviewQueue, pictureChoices, recordRead, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData} from './game.js';
@@ -145,19 +145,8 @@ function stopSound() {
   settlePlayback?.();
   sound.pause();
   sound.onended=null; sound.onerror=null; sound.onplaying=null;sound.ontimeupdate=null;
-  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   audioTarget='';
   document.querySelectorAll('.sounding').forEach(el=>el.classList.remove('sounding'));
-}
-function deviceVoice(text,done) {
-  if (!('speechSynthesis' in window) || !text) {done?.();return;}
-  try {
-    const utterance=new SpeechSynthesisUtterance(text);
-    utterance.lang='en-GB'; utterance.rate=.88;
-    const voices=speechSynthesis.getVoices();
-    utterance.voice=voices.find(v=>v.lang==='en-GB') || voices.find(v=>v.lang.startsWith('en')) || null;
-    utterance.onend=done;utterance.onerror=done;speechSynthesis.speak(utterance);
-  } catch {done?.();}
 }
 function narrate(id,options) {
   if(profile.settings.voice) return playClip('prompts',id,options);
@@ -177,30 +166,23 @@ function playClip(type, name, options={}) {
   audioTarget=type+':'+name;
   const els=type==='letters' ? document.querySelectorAll(`[data-letter="${name}"]`) : [];
   els.forEach(el=>el.classList.add('sounding'));
-  const finish=()=>{
+  function finish(played) {
     if(id!==playbackId) return;
-    settle();els.forEach(el=>el.classList.remove('sounding')); audioTarget=''; options.end?.();
-  };
-  let handled=false;
-  function fallback() {
-    if(id!==playbackId || handled) return;
-    handled=true;
+    settle();
     audioTarget='';els.forEach(el=>el.classList.remove('sounding'));
-    const speech=type==='words'?name:type==='prompts'?PROMPTS[name]:type==='tales'?TALES[name]:options.text;
-    if(speech) {started();watchdog();deviceVoice(speech,finish);}
-    else {settle();notice('That sound could not play. Tap the speaker to try again.');}
+    if(played) options.end?.();
+    else notice('That sound could not play. Tap again to retry.');
   }
-  sound.onended=finish;sound.onerror=fallback;
-  sound.src=recording(type,type==='letters'?SOUNDS[name].audio:name);
-  sound.playbackRate=options.rate || 1;
+  sound.onended=()=>finish(true);
   sound.onplaying=()=>{if(id===playbackId){started();watchdog();options.playing?.();}};
   sound.ontimeupdate=()=>{if(settlePlayback===settle) watchdog();};
   watchdog();
-  sound.play()?.catch(fallback);
+  const src=recording(type,type==='letters'?SOUNDS[name].audio:name);
+  playRecording(sound,src,()=>finish(false),{rate:options.rate,retry:['stories','words','tales','prompts'].includes(type)});
   return completion;
 }
 function readStoryLine(text,end) {
-  return playClip('stories',storyKeyFor(text),{text,end});
+  return playClip('stories',storyKeyFor(text),{end});
 }
 function count() {return Object.keys(profile.cards).length;}
 function latestFind() {

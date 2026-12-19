@@ -11,6 +11,8 @@ const main = document.querySelector('#game');
 const book = document.querySelector('#album');
 const pocket = document.querySelector('#star-pocket');
 const live = document.querySelector('#announcement');
+const audioNotice = document.querySelector('#audio-notice');
+let noticeTimer;
 document.getElementById('game-picker-mount').replaceWith(createGamePicker('numberling',
   () => go('picnic', {push: true, speak: true, focus: true})));
 const VOICE_REVISION = 'ana-rita-1';
@@ -50,14 +52,15 @@ function hush() {
   player.onended = null;
   player.onerror = null;
   player.pause();
-  window.speechSynthesis?.cancel();
+  clearTimeout(noticeTimer);
+  audioNotice.hidden = true;
   interrupted?.();
 }
 function say(line, clip, force = false, onEnd) {
   hush();
   if (!force && !album.sound) { onEnd?.(); return; }
   const id = voiceId;
-  let fallbackStarted = false, settled = false;
+  let settled = false;
   function finish() {
     if (settled) return;
     settled = true;
@@ -65,27 +68,32 @@ function say(line, clip, force = false, onEnd) {
     onEnd?.();
   }
   finishVoice = finish;
-  function fallback() {
-    if (voiceId !== id || settled || fallbackStarted) return;
-    fallbackStarted = true;
-    if (!window.speechSynthesis || !('SpeechSynthesisUtterance' in window)) { finish(); return; }
-    const speech = new SpeechSynthesisUtterance(line);
-    speech.lang = 'en-GB'; speech.rate = .88;
-    speech.onend = finish; speech.onerror = finish;
-    window.speechSynthesis.speak(speech);
+  function unavailable() {
+    if (force) {
+      audioNotice.hidden = false;
+      noticeTimer = setTimeout(() => { audioNotice.hidden = true; }, 4000);
+    } else announce(line);
+    finish();
   }
-  if (!clip) return fallback();
+  if (!clip) return unavailable();
   const clips=Array.isArray(clip)?clip:[clip];
   let index=0;
-  function nextClip() {
+  function playPart(retry = false) {
     if(id!==voiceId || settled) return;
     if(index===clips.length) {finish();return;}
-    player.src='./voice/'+clips[index++]+'.mp3?v='+VOICE_REVISION;
-    player.play().catch(fallback);
+    // A single failure can reach both onerror and play().catch(). Only the
+    // active attempt may retry, and only the current part of a market order.
+    function failed(error) {
+      if(player.onerror!==failed) return;
+      if(!retry && !player.currentTime && error?.name!=='NotAllowedError') playPart(true);
+      else unavailable();
+    }
+    player.onerror=failed;
+    player.src='./voice/'+clips[index]+'.mp3?v='+VOICE_REVISION+(retry?'&retry=1':'');
+    player.play().catch(failed);
   }
-  player.onended = nextClip;
-  player.onerror = fallback;
-  nextClip();
+  player.onended = () => { index++; playPart(); };
+  playPart();
 }
 // Keep the animal highlighted until its number has finished speaking. Navigation cancels
 // the sequence, and a missing or stalled recording still lets the child finish the game.

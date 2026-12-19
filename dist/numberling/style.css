@@ -8,6 +8,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #9b
 h1,h2,h3,p{margin:0}button{border:0}a{color:inherit}img{display:block;max-width:100%}
 .icon{width:1.28em;height:1.28em;flex:none}.sr-only{position:absolute;inline-size:1px;block-size:1px;margin:-1px;padding:0;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 [hidden]{display:none!important}
+#audio-notice{position:fixed;bottom:max(1rem,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:.6rem 1rem;border-radius:1rem;background:var(--pine);color:var(--paper);font-weight:750;pointer-events:none;z-index:10}
 .masthead{background:var(--pine);color:#fff9e8;border-bottom:4px solid #183729}
 @media (min-width:631px) and (max-width:710px){.mast-inner .picker-trigger span{display:none}}
 @media (max-width:445px){.mast-inner .picker-trigger span{display:none}}

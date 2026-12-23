@@ -7,11 +7,12 @@ import {mountCelebrationCards} from './celebration-cards.js';
 import {playRecording, recording, VOICE_REVISION} from './voice-lines.js';
 import {question, retry, storyRetry, storyKeyFor} from './story-lines.js';
 import {SOUNDS,displaySound} from './phonics.js';
-import {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, BADGES_PER_STAGE, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, answerLetter, dueWords, reviewQueue, pictureChoices, recordRead, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData} from './game.js';
+import {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, BADGES_PER_STAGE, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, answerLetter, dueWords, reviewQueue, pictureChoices, recordRead, starsFor, readAgain, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData} from './game.js';
 import {bookmark, nextStory, openLetter, planLetter, readingDay, readableBooks, setReadAloud, storyWords} from './adventures.js';
 import {bookshelf, letterPage, letterProgress, plate, storySpread} from './storybook.js';
 import {cloud} from './cloud.js';
-import {createGamePicker} from './game-picker.js';
+import {addPage, frameOf, nextPage, pageDue, sentenceParts} from './my-book.js';
+import {bookPage, fillPage, writePage} from './book-pages.js';
 const $ = (selector, root=document)=>root.querySelector(selector);
 const main=$('#main');
 const dialog=$('#dialog');
@@ -21,7 +22,6 @@ const currentRelease=document.querySelector('meta[name="readling-release"]')?.co
 let checkingRelease=false;
 let updateReady=false;
 const practice=createPracticeTimer(announce,isReadingWord);
-const gamePicker=createGamePicker('readling',()=>go('home'));
 const compactShelf=matchMedia('(max-width:590px), (orientation:landscape) and (max-height:520px)');
 const sound = new Audio();
 sound.preload='auto';
@@ -33,6 +33,9 @@ let view='';
 let lastFound=null;
 let round=null;
 let story=null;
+let draft=null;
+let bookAt=null;
+let freshPage=false;
 let letterTurned=false;
 const postKey='readling.meadow-post';
 let postDay='';
@@ -94,7 +97,7 @@ async function sync() {
     if(JSON.stringify(profile)!==was) {
       store();
       // A page she may be in the middle of is left alone and shows the new finds on her next move.
-      if(!dialog.open && ['home','album','review','stickers','stories','letter'].includes(view)) render(); else drawHeader();
+      if(!dialog.open && ['home','album','review','stickers','stories','letter'].includes(view) || !dialog.open && view==='book' && !draft) render(); else drawHeader();
     }
     const ours=packAlbum(profile);
     if(ours!==theirs) await cloud.save(ours);
@@ -214,6 +217,13 @@ function storyButton(book,style='primary') {
   const label=profile.stories[book.id]?'Keep reading':'Read my story';
   return `<button type="button" class="btn ${style}" data-act="open-book" data-book="${book.id}">${icon('book',19)} ${label}</button>`;
 }
+// Stickers and pages take turns. When a sticker is waiting to be picked, the page comes after the next find.
+function pageOffered() {
+  return pageDue(profile) && !(profile.settings.sparkles && showDue(profile));
+}
+function bookButton(style='primary') {
+  return action(profile.book.pages.length?'Write a new page':'Make a book','book-new','pen',style);
+}
 function afterBook() {
   const next=nextStory(profile);
   if(next) return storyButton(next);
@@ -254,6 +264,7 @@ function render({offerSticker=false}={}) {
   const [route,arg]=raw.split('/');
   view=route || 'home';
   if(view!=='round') round?.pending.clear();
+  if(view!=='book') {draft=null;bookAt=null;freshPage=false;}
   if (view==='learn' && !profile.lesson) view='home';
   if (view==='learn' && !eligibleLesson()) view='home';
   if (view==='found' && (!WORDS.includes(arg) || !profile.cards[arg])) view='album';
@@ -275,14 +286,14 @@ function render({offerSticker=false}={}) {
     }
   }
   if(view!=='story') story=null;
-  if(!['home','learn','found','album','stickers','review','round','scene','swap','letter','stories','story'].includes(view)) view='home';
+  if(!['home','learn','found','album','stickers','review','round','scene','swap','letter','stories','story','book'].includes(view)) view='home';
   if (view==='learn' && lastRoute!=='learn') shelfOpen=!compactShelf.matches;
   lastRoute=view;
   drawHeader(); drawShelf();
   const pages={home:homePage,learn:lessonPage,found:()=>foundPage(arg),album:albumPage,stickers:stickersPage,
     review:reviewPage,round:roundPage,scene:scenePage,swap:swapPage,
     letter:()=>back()+letterPage(wordPrint(arg),profile.letters[arg],letterTurned),
-    stories:()=>back()+bookshelf(profile),
+    stories:()=>back()+bookshelf(profile), book:littleBook,
     story:()=>back('stories','Tiny stories')+storySpread(story.book,story,
       story.shown && story.index===story.book.pages.length-1 ? afterBook() : '')};
   main.innerHTML=pages[view]();
@@ -294,6 +305,7 @@ function render({offerSticker=false}={}) {
   }
   lastRevealRoute=view==='found'?raw:'';
   if(view==='learn') bindLesson();
+  if(view==='book' && draft) bindBookPad();
   if(view==='scene') bindScene();
   if(view==='stickers' && profile.show.picks.length) {
     const picks=profile.show.picks, earned=SHOW.filter(s=>picks.includes(s.id));
@@ -302,26 +314,24 @@ function render({offerSticker=false}={}) {
     });
   }
   const pageTitle={learn:'Sound & write',found:'Word found',album:'My word album',stickers:'My Stickers',review:'Memory game',
-    round:'Memory game',scene:'Story clearing',swap:'Sound swap',letter:'Meadow post',stories:'Tiny stories',story:story?.book.title}[view];
+    round:'Memory game',scene:'Story clearing',swap:'Sound swap',letter:'Meadow post',stories:'Tiny stories',book:'My little book',story:story?.book.title}[view];
   document.title=pageTitle ? pageTitle+' · Readling' : 'Readling · The Word Woods';
   applyUpdateAtMenu();
 }
 function drawHeader() {
   const timerFocused=document.activeElement===practice.button;
-  const pickerFocus=gamePicker.contains(document.activeElement)?document.activeElement:null;
   const tabs=[['home','compass','Play'],['album','album','My Album'],['review','memory','Memory']];
-  const active=['round','review','swap'].includes(view)?'review':['album','scene','stickers','stories','story'].includes(view)?'album':'home';
+  const active=['round','review','swap'].includes(view)?'review':['album','scene','stickers','stories','story','book'].includes(view)?'album':'home';
   $('#masthead').innerHTML=`<div class="wrap mast-row">
+    <button class="brand" data-act="home" aria-label="Readling, back to the woods"><img src="./assets/readling.svg" width="40" height="40" alt=""><span>Readling</span></button>
     <nav class="tabs" aria-label="Game pages">${tabs.map(([route,sym,text])=>`<button class="tab ${active===route?'selected':''}" ${active===route?'aria-current="page"':''} data-act="${route}">${icon(sym,18)}<span>${text}</span></button>`).join('')}</nav>
     <div class="mast-end"><details class="badge-menu" id="stage-progress"><summary class="stars" aria-label="${visibleStars()} stars, my badges">${icon('star',21)} <b>${visibleStars()}</b><span class="star-label"> stars</span><span class="badge-caret" aria-hidden="true"></span></summary>
     ${badgePocket()}</details>
     <span class="mast-rule"></span><button class="parents-link" data-act="parents" aria-label="Grown-ups and settings">${icon('gear',20)}<span>Grown-ups</span></button></div>
   </div>`;
-  $('#masthead .mast-row').prepend(gamePicker);
   $('#masthead .mast-end').prepend(practice.button);
   practice.refresh();
   if(timerFocused) practice.button.focus({preventScroll:true});
-  if(pickerFocus) pickerFocus.focus({preventScroll:true});
 }
 function drawShelf() {
   const shelf=$('#shelf');
@@ -382,8 +392,11 @@ function homePage() {
     <button class="kit memory-kit" data-act="review"><img src="./assets/memory.webp" alt=""><span class="kit-copy"><strong>Memory game</strong><span>Turn a card and read it again.</span><small>${ready?familiarWords(ready)+' to revisit':n?'Find one more word to play':'Uses your collected words'}</small></span><span class="circle-arrow">${icon('arrow',19)}</span></button>
     ${books.length?`<button class="kit story-kit" data-act="stories">${plate(books[0].pages[0].picture)}
       <span class="kit-copy"><strong>Tiny stories</strong><span>Read a line and change the picture.</span></span></button>`:''}
+    ${profile.book.pages.length || nextPage(profile)?`<button class="kit book-kit" data-act="book"><span class="book-kit-pen">${icon('pen',38)}</span>
+      <span class="kit-copy"><strong>My little book</strong><span>${pageDue(profile)?'A new page is ready to write.':'Read the pages you wrote.'}</span>${profile.book.pages.length?`<small>${pagesMade()}</small>`:''}</span></button>`:''}
   </section>`;
 }
+const pagesMade=()=>profile.book.pages.length+(profile.book.pages.length===1?' page':' pages');
 const escapeText=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const stageOf=word=>STAGES.find(s=>s.number===ENTRIES.get(word).stage);
 const stageLabel=word=>{const s=stageOf(word);return 'Stage '+s.number+' · '+escapeText(s.name);};
@@ -405,18 +418,19 @@ function badgeStrip({stage,badgeRank}) {
 }
 function badgePocket() {
   const current=stageProgress(profile).findLast(s=>s.open);
-  const {stage,found,nextBadgeAt,badgeRank}=current;
+  const {stage,found,goal,nextBadgeAt,badgeRank,reading}=current;
   const wordType=stage.core.length<stage.entries.length?'core word':'word';
   const left=nextBadgeAt===null?0:nextBadgeAt-found;
-  const hint=left?`Find ${left} more ${wordType}${left===1?'':'s'} for badge ${badgeRank+1}.`:'You collected all five badges!';
-  const previous=left?Math.ceil((badgeRank-1)*stage.goal/(BADGES_PER_STAGE-1)):0;
-  const target=(nextBadgeAt ?? stage.goal)-previous;
+  const hint=left?`Find ${left} more ${wordType}${left===1?'':'s'} for badge ${badgeRank+1}.`:
+    reading?'Read your new sounds in Memory, then find a word for badge 5.':'You collected all five badges!';
+  const previous=left?Math.min(found,Math.ceil((badgeRank-1)*goal/(BADGES_PER_STAGE-1))):0;
+  const target=(nextBadgeAt ?? goal)-previous;
   const earned=Math.min(found-previous,target);
   const reads=Object.values(profile.cards).reduce((sum,card)=>sum+card.reviews,0);
   return `<section class="badge-pocket badge-theme-${stage.badges.family}" aria-label="Reading progress">
     <div class="badge-caption">Stage ${stage.number} · ${escapeText(stage.name)}</div><h2>${stage.badges.name}</h2>
     ${badgeStrip(current)}
-    <progress class="badge-progress" value="${earned}" max="${target}" aria-label="${left?'Progress to badge '+(badgeRank+1):'Stage badges complete'}" aria-describedby="badge-next">${earned} of ${target}</progress>
+    <progress class="badge-progress" value="${earned}" max="${target}" aria-label="${left||reading?'Progress to badge '+(badgeRank+1):'Stage badges complete'}" aria-describedby="badge-next">${earned} of ${target}</progress>
     <p id="badge-next">${hint}</p>
     <dl class="badge-counts"><div><dt>Words</dt><dd>${count()}</dd></div><div><dt>Sounds</dt><dd>${Object.keys(profile.sounds).length}</dd></div><div><dt>Memory reads</dt><dd>${reads}</dd></div></dl>
     <button type="button" class="back" data-act="album">My word album ${icon('arrow',16)}</button></section>`;
@@ -502,7 +516,7 @@ function foundPage(word) {
   const fresh=lastFound?.word===word && lastFound.fresh;
   const lvl=fresh && lastFound.levelUp;
   const next=primaryAction();
-  const pending=nextStory(profile,word);
+  const pending=nextStory(profile,word), page=fresh && pageOffered(), onward=page?'secondary':'primary';
   const book=pending || readableBooks(profile).find(b=>b.pages.some(page=>storyWords(page.line).includes(word)));
   const storyLink=book?`<button class="story-link" data-act="open-book" data-book="${book.id}">${icon('book',18)} ${pending?(profile.stories[book.id]?'Keep reading':'Read my story'):'Read again'}</button>`:'';
   return `<div class="page-top">${back()}${storyLink}${currentBadgeButton()}</div>
@@ -514,7 +528,7 @@ function foundPage(word) {
       ${fresh?`<div class="reward">${icon('star',17)} +5 stars ${lvl?`<span>· Level ${getLevel(profile)}!</span>`:''}</div>`:''}
       ${lvl&&count()===3?'<p class="unlock-note">Your story clearing is open. Play with your finds in the album.</p>':''}
       ${fresh?badgeAward(word,lastFound):''}</div>
-      <div class="actions centre">${profile.settings.sparkles?stickerButton()+action('Encore!','encore','spark','gold'):''}${next==='start-round'?action('Start warm-up',next):next==='discover'?discoverButton():action('Play memory','review')}</div>
+      <div class="actions centre">${profile.settings.sparkles?(page?'':stickerButton())+action('Encore!','encore','spark','gold'):''}${page?bookButton():''}${next==='start-round'?action('Start warm-up',next,'arrow',onward):next==='discover'?discoverButton('Next word!','arrow',onward):action('Play memory','review','arrow',onward)}</div>
       </section>`;
 }
 function inkLabel(word) {
@@ -528,16 +542,16 @@ function albumPage() {
   const stages=stageProgress(profile), latest=stages.filter(s=>s.open).at(-1).stage;
   return `<div class="page-top">${back()}<span class="level">${icon('album',17)} ${n} / ${WORDS.length} collected</span></div>
     <div class="album-head"><div><h1>My word album</h1><p>${n?'Tap a find to hear its word and see your writing.':'Each word you discover earns a place on these pages.'}</p></div>
-    <div class="actions">${readableBooks(profile).length?action('Tiny stories','stories','book','secondary'):''}${action('My Stickers','stickers','spark','secondary')}${next==='start-round'?action('Start warm-up',next,'play'):next==='discover'?discoverButton(n?'Next word!':'Find my first word','play'):''}</div></div>
+    <div class="actions">${readableBooks(profile).length?action('Tiny stories','stories','book','secondary'):''}${action('My Stickers','stickers','spark','secondary')}${profile.book.pages.length?action('My little book','book','pen','secondary'):''}${next==='start-round'?action('Start warm-up',next,'play'):next==='discover'?discoverButton(n?'Next word!':'Find my first word','play'):''}</div></div>
     ${stages.map((progress,i)=>{
       const {stage,open,found}=progress;
       const got=stage.entries.filter(e=>profile.cards[e.word]).length, previous=STAGES[i-1];
       const heading=`Stage ${stage.number} · ${escapeText(stage.name)}`;
-      if(!open && !got) return `<div class="locked-stage">${icon('lock',17)} <span>${heading}</span><small>Find ${previous.goal} core words in Stage ${previous.number} to open.</small></div>`;
+      if(!open && !got) return `<div class="locked-stage">${icon('lock',17)} <span>${heading}</span><small>Finish Stage ${previous.number} to open.</small></div>`;
       const nextWord=open && findNext(profile,stage.number), bonusWord=open && findNext(profile,stage.number,true);
       return `<details class="album-stage" ${stage===latest?'open':''}><summary>${heading} <small>${got} / ${stage.entries.length}</small></summary>
       ${open?`<section class="album-badges badge-theme-${stage.badges.family}"><div><h3>${stage.badges.name}</h3><small>${progress.badgeRank} of ${BADGES_PER_STAGE} badges</small></div>${badgeStrip(progress)}</section>`:''}
-      ${open && STAGES[i+1] && !stages[i+1].open?`<p>${Math.max(0,stage.goal-found)} more core finds open Stage ${STAGES[i+1].number}.</p>`:''}
+      ${open && STAGES[i+1] && !stages[i+1].open?`<p>${progress.reading?`Read your new sounds in Memory, then find a word to open Stage ${STAGES[i+1].number}.`:`${progress.goal-found} more ${progress.goal-found===1?'find':'finds'} to finish this stage.`}</p>`:''}
       ${nextWord && nextWord!==bonusWord?`<button class="btn secondary" data-act="stage-discover" data-stage="${stage.number}">Find a word in this stage</button>`:''}
       ${bonusWord?`<button class="btn secondary" data-act="stage-bonus" data-stage="${stage.number}">Find a bonus word</button>`:''}
       ${!nextWord && open && got<stage.entries.length?`<p>More words are here when their class sounds are on.</p>`:''}
@@ -569,6 +583,14 @@ function reviewPage() {
     </section>
     ${pairs.length?`<button class="mode-row" data-act="start-swap">${icon('pen',26)}<span><strong>Sound swap</strong><small>Change one sound to make a new word.</small></span>${icon('arrow',21)}</button>`:''}`;
 }
+// A card she missed comes back once at the end. `dealt` counts the cards before any came back.
+const returning=()=>round.i>=round.dealt;
+const starMarkers=card=>[...round.pending].filter(id=>starCard(id)===card).map(memoryStar).join('');
+const starCard=id=>Number(id.split('.')[0]);
+function earnStars(amount) {
+  const card=returning()?round.words.indexOf(round.words[round.i]):round.i;
+  for(let n=0;n<amount;n++) round.pending.add(card+'.'+round.earned++);
+}
 function dealCard() {
   Object.assign(round,{turned:false,solved:false,heard:false,asked:[],first:null,unaided:false,tried:[],
     options:pictureChoices(profile,round.words[round.i])});
@@ -578,19 +600,19 @@ function dealCard() {
 function roundPage() {
   if(round.i>=round.words.length) {
     const onward=primaryAction()==='discover', book=nextStory(profile);
-    const show=profile.settings.sparkles;
+    const show=profile.settings.sparkles, dealt=round.words.slice(0,round.dealt), page=pageOffered();
     return `<div class="page-top">${back('review','Back to memory')}${show && showDue(profile)?stickerButton():''}</div><section class="activity round-done ${show?'victory':''}">
-    ${show?'':icon('star',56)}${rewardHeading('Round complete!')}<p>You revisited ${round.words.length} ${round.words.length===1?'word':'words'} and earned ${round.words.length} ${round.words.length===1?'star':'stars'}.</p>
-    ${show?`<div class="show-stage">${rewardMeadow()}<div class="reveal-art">${round.words.map((w,i)=>stamp(wordImage(w),'',round.pending.has(i)?memoryStar(i):'')).join('')}</div></div>`:
-      `<div class="mini-cards">${round.words.map(w=>wordImage(w)).join('')}</div>`}
-    <div class="actions centre">${book?storyButton(book):action('Back to the woods','home','home','secondary')}${action('Play again','start-round','repeat',onward?'secondary':'primary')}
-    ${onward?discoverButton(eligibleLesson()?'Continue my word':'Next word!'):''}</div></section>`;
+    ${show?'':icon('star',56)}${rewardHeading('Round complete!')}<p>You revisited ${dealt.length} ${dealt.length===1?'word':'words'} and earned ${round.earned} ${round.earned===1?'star':'stars'}.</p>
+    ${show?`<div class="show-stage">${rewardMeadow()}<div class="reveal-art">${dealt.map((w,i)=>stamp(wordImage(w),'',starMarkers(i))).join('')}</div></div>`:
+      `<div class="mini-cards">${dealt.map(w=>wordImage(w)).join('')}</div>`}
+    <div class="actions centre">${book?storyButton(book,page?'secondary':'primary'):page?'':action('Back to the woods','home','home','secondary')}${page?bookButton():''}${action('Play again','start-round','repeat',onward||page?'secondary':'primary')}
+    ${onward?discoverButton(eligibleLesson()?'Continue my word':'Next word!','arrow',page?'secondary':'primary'):''}</div></section>`;
   }
   const w=round.words[round.i];
-  const top=`<div class="page-top">${back('review','Back to memory')}<span class="level">${icon('memory',16)} Card ${round.i+1} of ${round.words.length}</span></div>
+  const top=`<div class="page-top">${back('review','Back to memory')}<span class="level">${icon('memory',16)} ${returning()?'One more look':`Card ${round.i+1} of ${round.dealt}`}</span></div>
     <section class="activity round-card"><div class="kicker">${icon('memory',16)} Memory game</div>`;
   if(round.solved) return top+`<h1>${round.unaided?'You read it!':'You found it!'}</h1>
-    <div class="turned">${stamp(wordImage(w),'',round.pending.has(round.i)?memoryStar(round.i):'')}<strong>${w}</strong></div>
+    <div class="turned">${stamp(wordImage(w),'',starMarkers(round.words.indexOf(w)))}<strong>${w}</strong></div>
     <div class="actions centre">${action(round.i+1<round.words.length?'Next card':'Finish round','next-card')}</div></section>`;
   // The pictures stay hidden until she has tried the print, so they cannot do the reading for her.
   if(round.turned) return top+`<h1>Which one is it?</h1>
@@ -643,21 +665,23 @@ function bindLesson() {
   const pad=$('#inkpad'), track=$('#blend-track');
   if(track) {bindBlend(track);return;}
   if(!pad) return;
+  bindPad(pad,profile.lesson.ink[profile.lesson.i],180,40,save);
+}
+function bindPad(pad,strokes,width,limit,changed) {
   let pointer=null, points=null, path=null;
-  const l=profile.lesson, i=l.i;
   const addPoint=e=>{
     const m=pad.getScreenCTM(); if(!m) return;
     const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());
-    const x=clamp(Math.round(point.x*10)/10,0,180), y=clamp(Math.round(point.y*10)/10,0,138);
+    const x=clamp(Math.round(point.x*10)/10,0,width), y=clamp(Math.round(point.y*10)/10,0,138);
     const prev=points.at(-1);
     if(prev && Math.hypot(x-prev[0],y-prev[1])<.65) return;
     if(points.length<900) points.push([x,y]);
   };
   pad.addEventListener('pointerdown', e=>{
-    if(e.button!==0 || pointer!==null || l.ink[i].length>=40) return;
+    if(e.button!==0 || pointer!==null || strokes.length>=limit) return;
     e.preventDefault(); pad.classList.remove('demonstrate'); pointer=e.pointerId; pad.setPointerCapture(pointer);
     points=[]; addPoint(e); path=document.createElementNS('http://www.w3.org/2000/svg','path');
-    path.setAttribute('d',pathData(points)); $('.ink-lines',pad).append(path); l.ink[i].push(points);
+    path.setAttribute('d',pathData(points)); $('.ink-lines',pad).append(path); strokes.push(points);
   });
   pad.addEventListener('pointermove', e=>{
     if(e.pointerId!==pointer) return;
@@ -668,7 +692,7 @@ function bindLesson() {
   function endStroke(e) {
     if(e.pointerId!==pointer) return;
     if(e.type==='pointerup') addPoint(e);
-    path.setAttribute('d',pathData(points)); pointer=null; save();
+    path.setAttribute('d',pathData(points)); pointer=null; changed();
   }
   pad.addEventListener('pointerup',endStroke); pad.addEventListener('pointercancel',endStroke);
   pad.addEventListener('lostpointercapture',endStroke);
@@ -695,6 +719,39 @@ function bindBlend(track) {
     e.preventDefault();const n=unitsOf(profile.lesson.word).length;
     slideTo(delta?(Number(track.getAttribute('aria-valuenow'))+delta)/n:e.key==='Home'?0:1);
   });
+}
+// Her little book. A page starts with one new common word to write, then she fills the gaps with her finds.
+function littleBook() {
+  const top=back(draft?'book':'album',draft?'My little book':'My word album');
+  if(draft?.step==='write') return top+writePage(draft);
+  if(draft) return top+fillPage(profile,draft);
+  bookAt=clamp(bookAt ?? profile.book.pages.length-1,0,Math.max(0,profile.book.pages.length-1));
+  const next=primaryAction();
+  const onward=freshPage?(next==='discover'?discoverButton():next==='start-round'?action('Start warm-up',next):action('Play memory','review')):
+    pageDue(profile) || next!=='discover'?'':discoverButton();
+  return top+bookPage(profile,bookAt,{fresh:freshPage,due:pageDue(profile),onward});
+}
+function newPage() {
+  const plan=pageDue(profile) && nextPage(profile);
+  draft=plan?{plan,step:plan.write?'write':'fill',lines:[],words:[]}:null;freshPage=false;
+  go('book');
+  if(draft?.plan.write) narrateWord(draft.plan.write);
+}
+const narrateWord=word=>{if(profile.settings.voice) playClip('words',word);};
+function bindBookPad() {
+  const pad=$('#bookpad');
+  if(pad) bindPad(pad,draft.lines,pad.viewBox.baseVal.width,60,()=>{$('[data-act="book-written"]').disabled=!draft.lines.length;});
+}
+// Each word already has its own recording, so the sentence is read one word at a time.
+function readPage() {
+  const page=profile.book.pages[bookAt];if(!page) return;
+  const words=sentenceParts(frameOf(page.id),page.words).map(part=>part.word);
+  const say=i=>{
+    if(i===words.length || view!=='book') return;
+    playClip('words',words[i],{end:()=>{mark(-1);say(i+1);}});mark(i);
+  };
+  const mark=i=>main.querySelectorAll('.book-sentence .read-token').forEach(el=>el.classList.toggle('sounding',Number(el.dataset.at)===i));
+  say(0);
 }
 function guideBlend() {
   const l=profile.lesson;if(!l || l.i!==l.word.length) return;
@@ -733,6 +790,17 @@ function openDialog(html, label, opener=document.activeElement) {
   dialog.setAttribute('aria-labelledby','dialog-title');
   if(!dialog.open) dialog.showModal();
 }
+// What still stands between her and the next stage.
+function stageNeeds() {
+  const {stage,found,goal,badgeRank,sounds}=stageProgress(profile).findLast(s=>s.open), next=STAGES.find(s=>s.number===stage.number+1);
+  if(!next || badgeRank===BADGES_PER_STAGE) return '';
+  const words=Math.max(0,goal-found), reads=Math.max(0,sounds.needed-sounds.ready);
+  const needs=[words?`${words} more ${words===1?'word':'words'} from this stage`:'',
+    reads?`${reads} more of its new sounds read by herself on two different days`:''].filter(Boolean);
+  return `<details class="parent-details"><summary>Opening Stage ${next.number}</summary>
+    <p>${needs.length?`She needs ${needs.join(' and ')}.`:'Her next word from this stage opens it.'} ${sounds.waiting.length?`Still to practise: ${sounds.waiting.map(displaySound).join(', ')}.`:''}</p>
+    <p>About two words in three fill the earliest stage that still has gaps. The third is an easier word she passed by, or a stretch from her newest stage. If half of her latest Memory cards needed help, she gets easier words for a while.</p></details>`;
+}
 const readLabels={independent:'Read independently',hint:'Read with a hint',retry:'Tried again'};
 function soundProgress() {
   const now=Date.now(), sounds=Object.keys(profile.sounds).sort();
@@ -741,7 +809,7 @@ function soundProgress() {
       const s=profile.sounds[c], wait=s.due-now, days=Math.round(wait/DAY);
       return `<li><strong>${c}</strong><span>${s.right} independent · ${s.hinted} with a hint · ${s.wrong} tried again${s.earlier?' · '+s.earlier+' earlier assisted':''} · ${wait<=0?'ready now':wait<DAY/2?'back soon':'back in '+days+(days===1?' day':' days')}</span></li>`;
     }).join('')}</ul>`:'<p>The sounds in her first word will appear here.</p>'}
-    <p>Memory needs two words. A new word comes back after two minutes. She reads the card, turns it, then taps its picture among look-alikes from her album. Only her first tap counts. When it is right with no hints, each sound in the word that was due rests for one day, then three, seven, fourteen and thirty. A sound hint or a missed sound brings that sound back for practice in two minutes. Earlier assisted totals combine hints and retries from older albums.</p></details>`;
+    <p>Memory needs two words. A new word comes back after two minutes. She reads the card, turns it, then taps its picture among look-alikes from her album. Only her first tap counts. It earns two stars when it is right with no hints and one star with a hint. A card she misses earns nothing yet. It comes back at the end of the round for one star. When it is right with no hints, each sound in the word that was due rests for one day, then three, seven, fourteen and thirty. A sound hint or a missed sound brings that sound back for practice in two minutes. Earlier assisted totals combine hints and retries from older albums.</p></details>`;
 }
 function accountRow() {
   if(!cloud.on) return '<p class="dialog-intro">Progress is saved in this browser. You can take a copy to her other tablet below.</p>';
@@ -771,7 +839,7 @@ function parents() {
     <label class="setting-line"><span>Celebration show</span><input type="checkbox" data-setting="sparkles" ${profile.settings.sparkles?'checked':''}></label>
     <label class="setting-line"><span>Music in her show</span><input type="checkbox" data-setting="fanfare" ${profile.settings.fanfare?'checked':''}></label>
     <label class="setting-line"><span>Memory cards before a new word</span><input type="checkbox" data-setting="memoryFirst" ${profile.settings.memoryFirst?'checked':''}></label></fieldset>
-    <fieldset><legend>Her celebration show</legend><p>She has collected ${profile.show.picks.length} of ${SHOW.length} stickers. The meadow messenger visits on her first reward and every third turn. Her stickers take the turns in between. Her first find or memory round earns a choice of two stickers, and every second one after that earns another.</p>
+    <fieldset><legend>Her celebration show</legend><p>She has collected ${profile.show.picks.length} of ${SHOW.length} stickers. The meadow messenger visits on her first reward and every third turn. Her stickers take the turns in between. Her first find or memory round earns a choice of two stickers, and every second one after that earns another. In between, she writes a page of her little book.</p>
     <div class="actions">${action('Play her show','play-show','','secondary')}${action('Try out the show','trial','','secondary')}<a class="btn secondary" href="./celebrations.html">Celebration gallery</a></div></fieldset>
     <fieldset><legend>Sounds covered in class</legend><p>Choose the sounds she has met. New words use only these sounds.</p>
     <div class="sound-checks">${CLASS_SOUNDS.map(c=>`<label title="As in ${SOUNDS[c].example}"><input type="checkbox" data-class-sound="${c}" ${profile.settings.sounds.includes(c)?'checked':''}><span>${displaySound(c)}</span></label>`).join('')}</div>
@@ -780,7 +848,7 @@ function parents() {
     <p>${dueWords(profile).length} ready to revisit. Each warm-up has up to four words.</p>
     ${count()?`<ul>${WORDS.filter(w=>profile.cards[w]).map(w=>{const c=profile.cards[w];return `<li><strong>${w}</strong><span>${c.reviews} ${c.reviews===1?'review':'reviews'} · ${readLabels[c.lastRead] || (c.assisted?'Practised with help':c.reviews?'Read independently':'Discovered')}</span></li>`;}).join('')}</ul>`:
     '<p>Her first discovery will appear here.</p>'}</details>
-    ${letterProgress(profile)}${soundProgress()}
+    ${stageNeeds()}${letterProgress(profile)}${soundProgress()}
     <fieldset><legend>Move an album</legend><p>Download a copy here, open this Site on the other tablet and import it there. Importing combines the two collections.</p>
     <div class="actions">${action('Download album','export','','secondary')}${action('Import album','import','','secondary')}</div><input type="file" id="file-picker" accept="application/json,.json" hidden></fieldset>
     <p class="credits"><a href="./audio-studio.html">Audio studio</a> · <a href="./assets/audio/CREDITS.txt" target="_blank" rel="noopener">Audio credits</a></p>`, 'Grown-ups');
@@ -851,6 +919,28 @@ function dispatch(act,el) {
   switch(act) {
     case 'home':case 'album':case 'review':case 'scene':case 'stickers':case 'stories':go(act);break;
     case 'open-book':go('story/'+el.dataset.book);break;
+    case 'book':draft=null;freshPage=false;bookAt=null;go('book');break;
+    case 'book-new':newPage();break;
+    case 'book-word':if(view==='book') playClip('words',el.dataset.word);break;
+    case 'book-read':readPage();break;
+    case 'book-turn':{
+      stopSound();freshPage=false;bookAt=clamp(bookAt+Number(el.dataset.step),0,profile.book.pages.length-1);
+      render();main.focus({preventScroll:true});break;
+    }
+    case 'book-clear':if(!draft) break;draft.lines.length=0;$('.ink-lines',$('#bookpad')).replaceChildren();$('[data-act="book-written"]').disabled=true;break;
+    case 'book-written':
+      if(!draft?.lines.length) break;
+      stopSound();draft.step='fill';render();main.focus({preventScroll:true});break;
+    case 'book-pick':{
+      if(draft?.step!=='fill' || !draft.plan.options[draft.words.length]?.includes(el.dataset.word)) break;
+      stopSound();draft.words.push(el.dataset.word);
+      if(draft.words.length===draft.plan.options.length) {
+        const page=addPage(profile,draft.plan,draft.words,draft.lines);
+        draft=null;bookAt=page?profile.book.pages.indexOf(page):null;freshPage=!!page;
+        if(page) {practice.wordRead();save();announce('Your new page is in your book.');}
+      }
+      render();main.focus({preventScroll:true});break;
+    }
     case 'hear-story':case 'hear-token':case 'hear-question':{
       if(!story)break;
       const word=el.dataset.word;
@@ -922,7 +1012,7 @@ function dispatch(act,el) {
     case 'stage-discover':case 'stage-bonus':{const w=findNext(profile,Number(el.dataset.stage),act==='stage-bonus'); if(w)startOrResume(w);break;}
     case 'letter-help':{const {word,i}=profile.lesson;useSound(soundsOf(word)[unitAt(word,i)]);break;}
     case 'show-stroke':traceDemo();break;
-    case 'clear-ink':profile.lesson.ink[profile.lesson.i]=[];$('.ink-lines',$('#inkpad')).replaceChildren();save();break;
+    case 'clear-ink':profile.lesson.ink[profile.lesson.i].length=0;$('.ink-lines',$('#inkpad')).replaceChildren();save();break;
     case 'previous-sound':case 'next-sound': {
       const l=profile.lesson;
       if(!l) break;
@@ -972,7 +1062,7 @@ function dispatch(act,el) {
     case 'rewrite':if(profile.cards[el.dataset.word])startOrResume(el.dataset.word);break;
     case 'start-round':{
       const words=reviewQueue(profile);if(!words.length){startOrResume();break;}
-      round={words,i:0,pending:new Set()};dealCard();go('round');narrate('memory-start');break;
+      round={words:[...words],dealt:words.length,i:0,earned:0,pending:new Set()};dealCard();go('round');narrate('memory-start');break;
     }
     case 'review-help':{
       const w=round?.words[round.i];if(!w)break;
@@ -986,8 +1076,15 @@ function dispatch(act,el) {
       // Only her first tap is recorded. After a slip she hears the slow blend and tries again.
       if(!round.first) {
         round.first=choice;
-        round.pending.add(round.i);
-        round.unaided=recordRead(profile,w,{picked:choice,asked:round.asked,heard:round.heard});save();
+        if(returning()) {
+          round.unaided=choice===w && !round.heard && !round.asked.length;
+          earnStars(readAgain(profile,w,choice));
+        } else {
+          round.unaided=recordRead(profile,w,{picked:choice,asked:round.asked,heard:round.heard});
+          earnStars(starsFor(profile.cards[w]));
+          if(choice!==w) round.words.push(w);
+        }
+        save();
       }
       if(choice===w) {round.solved=true;practice.wordRead();render();main.focus({preventScroll:true});playClip('words',w);}
       else {
@@ -1006,8 +1103,8 @@ function dispatch(act,el) {
       }
       render();main.focus({preventScroll:true});
       if(round.i===round.words.length) {
-        const intro=narrate('round-done'), starCards=[...round.pending];
-        const show=celebrate({word:round.words.at(-1),spell:false,stars:starCards.length,starCards,intro,offerSticker:true});
+        const intro=narrate('round-done'), starIds=[...round.pending];
+        const show=celebrate({word:round.words[round.dealt-1],spell:false,stars:starIds.length,starIds,intro,offerSticker:true});
         if(!show) {round.pending.clear();drawStars();clearPendingMarkers();}
       }
       break;
@@ -1098,13 +1195,13 @@ dismissOnBackdrop(dialog);
 dismissOnBackdrop(stickerPicker);
 // The word her show is about: the find on this page, or the last card of a finished round.
 function pageWord() {
-  return view==='found'?location.hash.split('/')[1]:view==='round' && round?round.words.at(-1):WORDS.find(w=>profile.cards[w]) || '';
+  return view==='found'?location.hash.split('/')[1]:view==='round' && round?round.words[round.dealt-1]:WORDS.find(w=>profile.cards[w]) || '';
 }
 function visibleStars() {
   return profile.stars-starsHeld-(view==='round' && round?round.pending.size:0);
 }
-function memoryStar(index) {
-  return `<span class="memory-star" data-pending-star="${index}" role="img" aria-label="One earned star">${icon('star',15)}</span>`;
+function memoryStar(id) {
+  return `<span class="memory-star" data-pending-star="${id}" role="img" aria-label="One earned star">${icon('star',15)}</span>`;
 }
 function clearPendingMarkers() {
   for(const marker of main.querySelectorAll('[data-pending-star]')) marker.remove();
@@ -1118,7 +1215,7 @@ function rewardMeadow() {
   return finaleScenery([],rewardSticker(profile.show.picks,profile.show.tasks+encores));
 }
 // Her letters sound as they land. The stars wait out of her total until they reach the score.
-function celebrate({word='',stars=0,held=false,tier=0,badgeSrc='',alone='',all=false,spell=true,picks=profile.show.picks,starCards=null,intro=null,ended=null,offerSticker=false,keepStill=false}={}) {
+function celebrate({word='',stars=0,held=false,tier=0,badgeSrc='',alone='',all=false,spell=true,picks=profile.show.picks,starIds=null,intro=null,ended=null,offerSticker=false,keepStill=false}={}) {
   const stage=$('.victory');
   if(!stage) return null;
   const sequence=++rewardSequence;
@@ -1152,8 +1249,8 @@ function celebrate({word='',stars=0,held=false,tier=0,badgeSrc='',alone='',all=f
   function offer() {
     if(offerSticker && trigger?.isConnected) openStickerPicker();
   }
-  const owner=starCards?round:null;
-  const show=launchFinale(stage,{picks,finds,word,handwriting:profile.cards,soundCount:sounds.length,stars,starCards,tier,badgeSrc,alone,all,spell,keepStill,turn,sticker,singleReward,
+  const owner=starIds?round:null;
+  const show=launchFinale(stage,{picks,finds,word,handwriting:profile.cards,soundCount:sounds.length,stars,starCards:starIds?.map(starCard),tier,badgeSrc,alone,all,spell,keepStill,turn,sticker,singleReward,
     onLetter:i=>playClip('letters',sounds[i]),
     onHit:()=>{
       const spoken=speakReward();
@@ -1161,10 +1258,10 @@ function celebrate({word='',stars=0,held=false,tier=0,badgeSrc='',alone='',all=f
       return spoken;
     },
     onMusic:playFanfare,
-    onStarLift:i=>{if(owner) main.querySelector(`[data-pending-star="${starCards[i]}"]`)?.remove();},
+    onStarLift:i=>{if(owner) main.querySelector(`[data-pending-star="${starIds[i]}"]`)?.remove();},
     onStar:i=>{
       if(starsHeld){starsHeld--;drawStars();}
-      if(owner?.pending.delete(starCards[i])) drawStars();
+      if(owner?.pending.delete(starIds[i])) drawStars();
       if(profile.settings.fanfare && !document.hidden && !dialog.open) playStarNote(i);
     },
     onEnd:finished=>{

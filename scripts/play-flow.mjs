@@ -8,6 +8,7 @@ import {chromium,devices,webkit} from 'playwright-core';
 import worker from '../dist/server/index.js';
 import {KEY,STAGES,SHOW,DAY,unitsOf,newProfile,findNext,startLesson,collect,recordRead} from '../dist/game.js';
 import {flowerShots} from '../dist/gardens.js';
+import {EARLIER_FINDS,albumOf} from './sample-album.mjs';
 
 const dist=new URL('../dist/',import.meta.url), origin='http://readling.test';
 const tabletWebKit=process.argv.includes('--tablet-webkit');
@@ -84,6 +85,24 @@ async function traceAndBlend(p,word,first=0) {
 function before(target) {
   const p=newProfile();p.settings.sparkles=false;p.settings.voice=false;p.settings.memoryFirst=false;
   while(findNext(p)!==target){const w=findNext(p);assert(w,'Target reachable: '+target);startLesson(p,w);p.lesson.i=w.length;collect(p);}
+  return p;
+}
+// Answers every card in a round. She misses the words in `miss` first, and each one comes back once at the end.
+async function playRound(p,miss=[]) {
+  const seen=[];
+  while(await p.locator('.face-down').count()) {
+    const word=await p.locator('.face-down .word-print').getAttribute('aria-label');
+    await act(p,'flip');
+    if(miss.includes(word) && !seen.includes(word)) await p.locator('[data-act=pick]:not([data-word="'+word+'"])').first().click();
+    seen.push(word);
+    await p.locator('[data-act=pick][data-word="'+word+'"]').click();await act(p,'next-card');
+  }
+  return seen;
+}
+// An album with exactly these words, set up like the ones from before().
+function albumWith(words,options) {
+  const p=albumOf(words,options);
+  Object.assign(p.settings,{sparkles:false,voice:false,memoryFirst:false});
   return p;
 }
 const heard=(page,path)=>page.waitForFunction(path=>window.played.includes(path+'.mp3'),path);
@@ -201,10 +220,10 @@ async function checkPicnic() {
 }
 async function checkReadingAdventures() {
   // Returning readers may have collected the words before there was a book.
-  const old=before('raincoat');
+  const old=albumWith([...EARLIER_FINDS,'mop','rug']);
   delete old.stories;
-  delete old.cards.goat;
-  old.stars=550;
+  delete old.badges;
+  const earned=old.stars;
   const returning=await openGame(old,'reduce',{viewport:{width:1024,height:680}});
   await returning.locator('.hero [data-book=cat]').click();
   await returning.locator('[data-act=put-on-top][data-word=cat]').click();
@@ -215,7 +234,7 @@ async function checkReadingAdventures() {
   assert.match(await returning.locator('.story-sentence').innerText(),/cat is on the hat/i);
   await returning.locator('[data-act=put-on-top][data-word=cat]').click();
   const past=await saved(returning);
-  assert.equal(past.stars,550);
+  assert.equal(past.stars,earned);
   assert.equal(past.stories.cat,2);
   await act(returning,'home');
   await returning.locator('.hero [data-book=pot]').click();
@@ -234,9 +253,9 @@ async function checkReadingAdventures() {
   await act(returning,'home');
   await returning.locator('.hero [data-book=bug]').waitFor();
   await act(returning,'discover');
-  await returning.locator('.copy-word[aria-label="goat"]').waitFor();
+  await returning.locator('.copy-word[aria-label="'+findNext(await saved(returning))+'"]').waitFor();
   await returning.context().close();
-  const seed=before('bike');
+  const seed=albumWith(EARLIER_FINDS);
   recordRead(seed,'boat',{},Date.now()-DAY);
   recordRead(seed,'coat');
   const page=await openGame(seed,'reduce',{viewport:{width:1024,height:680},hasTouch:true});
@@ -1003,7 +1022,9 @@ async function checkLandscapeRewards() {
   await p.context().close();
 }
 async function checkTabletActivitySpace() {
-  const album=before('stump');
+  // Four words into the stage, so the next one earns its second badge.
+  const stage=STAGES[4], early=EARLIER_FINDS.filter(w=>STAGES.slice(0,4).some(s=>s.entries.some(e=>e.word===w)));
+  const album=albumWith([...early,...stage.core.map(e=>e.word).filter(w=>w!=='stump').slice(0,4)],{open:5});
   album.settings.sparkles=true;
   album.settings.fanfare=false;
   album.show.picks=['rainbow','flowers'];
@@ -1141,11 +1162,9 @@ async function checkReadingRevisions() {
   const p=await openGame(seed);
   assert.match(await p.locator('.hero-kicker').innerText(),/4 familiar words, then a new find/i);
   await act(p,'start-round');
-  for(let i=0;i<4;i++) {
-    const word=await p.locator('.face-down .word-print').getAttribute('aria-label');
-    await act(p,'flip');await p.locator('[data-act=pick][data-word="'+word+'"]').click();await act(p,'next-card');
-  }
+  assert.equal((await playRound(p)).length,4);
   await p.locator('.round-done [data-book=cat]').waitFor();
+  assert.match(await p.locator('.round-done').innerText(),/earned 8 stars/);
   await act(p,'home');await p.reload();await act(p,'discover');
   for(let i=0;i<4;i++) {
     assert.match(await p.locator('.activity-heading .kicker').innerText(),new RegExp('letter '+(i+1)+' of 4','i'));
@@ -1163,6 +1182,64 @@ async function checkReadingRevisions() {
   await choice.click();const board=p.locator('#clearing');
   assert(await board.evaluate(el=>el===document.activeElement && el.getBoundingClientRect().top>=0 && el.getBoundingClientRect().bottom<=innerHeight+1));
   await p.keyboard.press('Enter');assert.equal((await saved(p)).scene.at(-1).word,selected);
+  await p.context().close();
+}
+async function checkLittleBook() {
+  const album=albumWith(EARLIER_FINDS,{when:Date.now()-DAY});
+  album.settings.voice=true;
+  const p=await openGame(album,'reduce',{viewport:{width:1024,height:680},hasTouch:true});
+  assert.equal(await p.locator('.game-picker, a[href*=numberling]').count(),0,'Numberling is not offered while it is paused');
+  await p.locator('.book-kit').click();
+  await act(p,'book-new');
+  const next=p.locator('[data-act=book-written]'), pad=p.locator('#bookpad');
+  await heard(p,'/assets/audio/words/can');
+  assert(await next.isDisabled(),'she writes the word before moving on');
+  for(const [width,height] of [[1024,620],[1180,820],[768,1024],[390,844],[667,375]]) {
+    await p.setViewportSize({width,height});
+    const box=await pad.boundingBox();
+    assert(box.width>=260 && box.height>=110,'room to write at '+width+'×'+height+' '+JSON.stringify(box));
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'no sideways scrolling');
+  }
+  await p.setViewportSize({width:1024,height:680});
+  async function scribble() {
+    await pad.scrollIntoViewIfNeeded();
+    const box=await pad.boundingBox();
+    await p.mouse.move(box.x+box.width*.2,box.y+box.height*.4);await p.mouse.down();
+    await p.mouse.move(box.x+box.width*.7,box.y+box.height*.65,{steps:5});await p.mouse.up();
+  }
+  await scribble();await act(p,'book-clear');assert(await next.isDisabled());
+  await scribble();await next.click();
+  const choices=p.locator('.book-choice');
+  assert.equal(await p.locator('.book-maker img').count(),0,'the choices are words to read, with no pictures');
+  assert.equal(await choices.count(),3);
+  const word=await choices.nth(1).innerText();
+  await choices.nth(1).click();
+  await p.getByRole('heading',{name:'Look what you made!'}).waitFor();
+  await picture(p,word,'.story-art').catch(async()=>{await p.locator('.story-art img[src*="/'+word+'.webp"]').evaluate(im=>im.decode());});
+  const made=await saved(p);
+  assert.deepEqual(made.book.pages.map(page=>page.words),[[word]]);
+  assert.equal(made.stars,album.stars,'a page is its own reward');
+  assert.equal(made.book.hand.can.lines.length,1);
+  assert.equal(await p.locator('[data-act=book-word][data-word=can] .own-ink').count(),1,'the page shows her writing');
+  await act(p,'book-read');
+  for(const spoken of ['i','can','see','a',word]) await heard(p,'/assets/audio/words/'+spoken);
+  assert.equal(await p.locator('[data-act=book-new]').count(),0,'the next page waits for two more finds');
+  // A find, then a find with a page.
+  for(const offered of [false,true]) {
+    await act(p,'home');await act(p,'discover');
+    const {word:target}=(await saved(p)).lesson;
+    for(let i=0;i<target.length;i++) await act(p,'next-sound');
+    await act(p,'reveal');await p.locator('.found').waitFor();
+    assert.equal(await p.locator('.found [data-act=book-new]').count(),offered?1:0);
+  }
+  await act(p,'book-new');await p.reload();
+  await p.getByRole('heading',{name:'My little book'}).waitFor();
+  assert.deepEqual((await saved(p)).book.pages,made.book.pages,'leaving a page half made changes nothing');
+  await act(p,'book-new');await scribble();await next.click();
+  while(await choices.count()) await choices.first().click();
+  await p.getByText('Page 2 of 2').waitFor();
+  await p.getByRole('button',{name:'Page before'}).click();
+  await p.getByText('Page 1 of 2').waitFor();
   await p.context().close();
 }
 async function checkPocketTrail() {
@@ -1205,15 +1282,7 @@ async function checkPocketTrail() {
   assert.deepEqual(await saved(p),original,'browsing badges leaves the saved album intact');
   await p.context().close();
 }
-async function checkPlayFlow() {
-  await checkDeferredStickers();
-  await checkWritingBack();
-  await checkLongLetter();
-  await checkLaptopReward();
-  await checkSaveFooter();
-  await checkCelebrationSize();
-  await checkMixedMeadow();
-  await checkLandscapeRewards();
+async function checkFirstVisit() {
   const fresh=await openGame();
   await act(fresh,'album');await act(fresh,'stickers');
   await fresh.getByRole('heading',{name:'Your first sticker goes here'}).waitFor();
@@ -1275,6 +1344,8 @@ async function checkPlayFlow() {
   await fresh.getByRole('button',{name:/^Stop Rainbow/}).click();
   assert.deepEqual(await saved(fresh),earned,'sticker replays never earn or spend anything');
   await fresh.context().close();
+}
+async function checkGraduation() {
   const original=STAGES[0].entries.map(e=>e.word), ink=[[[20,25],[60,65]]];
   const seed={version:1,stars:55,settings:{sounds:[...new Set(original.join(''))].sort().join(''),voice:false,memoryFirst:false},
     cards:Object.fromEntries(original.slice(0,-1).map(w=>[w,{found:1,box:3,due:Date.now()+1e9,reviews:1,ink:[ink,[],[]]}])),
@@ -1297,7 +1368,7 @@ async function checkPlayFlow() {
   await handoff.locator('strong').click();
   await p.locator('.badge-menu[open] .badge-pocket').getByRole('heading',{name:'Poppy ribbons'}).waitFor();
   await stars.and(p.locator(':focus')).waitFor();
-  assert.deepEqual(await p.getByRole('progressbar',{name:'Progress to badge 2'}).evaluate(meter=>[meter.value,meter.max]),[0,2]);
+  assert.deepEqual(await p.getByRole('progressbar',{name:'Progress to badge 2'}).evaluate(meter=>[meter.value,meter.max]),[0,4]);
   await p.keyboard.press('Escape');
   await handoff.focus();await p.keyboard.press('Enter');
   assert(await p.locator('.badge-menu').evaluate(menu=>menu.open && menu.querySelector('summary').getBoundingClientRect().top>=-1));
@@ -1318,7 +1389,7 @@ async function checkPlayFlow() {
   await act(p,'dismiss');
   await oldBadge.and(p.locator(':focus')).waitFor();
   await p.locator('[data-act=stage-discover][data-stage="2"]').click();
-  await p.locator('.copy-word[aria-label=chip]').waitFor();
+  await p.locator('.copy-word[aria-label='+STAGES[1].core.find(e=>!e.sounds.includes('sh')).word+']').waitFor();
   await act(p,'parents');await p.locator('[data-class-sound=sh]').check();await act(p,'dismiss');
   await act(p,'album');await p.locator('.album-stage[open] [data-act=stage-discover]').click();
   await p.locator('.copy-word[aria-label=ship]').waitFor();
@@ -1333,11 +1404,20 @@ async function checkPlayFlow() {
   await p.clock.setFixedTime(new Date(Date.now()+180000));
   await act(p,'review');await act(p,'start-round');
   const startingScore=(await saved(p)).stars, score=p.locator('summary.stars b');
-  let answers=0;
+  let answers=0, returned=false;
   let reviewedShip=false;
   while(await p.locator('.face-down').count()) {
     const word=await p.locator('.face-down .word-print').getAttribute('aria-label');
     assert.equal(await p.locator('.picture-pick').count(),0);
+    // The card she missed is back for one more look, after all the others.
+    if(word==='ship' && reviewedShip) {
+      returned=true;
+      await p.getByText('One more look').waitFor();
+      await act(p,'flip');await p.locator('[data-act=pick][data-word=ship]').click();
+      assert.equal((await saved(p)).stars,startingScore+(++answers),'the second look earns one star');
+      await act(p,'next-card');
+      continue;
+    }
     if(word==='ship'){
       if(!await p.locator('[data-letter=sh]').isVisible())await act(p,'shelf');
       await p.locator('[data-letter=sh]').click();reviewedShip=true;
@@ -1349,11 +1429,16 @@ async function checkPlayFlow() {
     }
     await p.locator('[data-act=pick][data-word="'+word+'"]').click();
     assert.equal(await score.innerText(),String(startingScore),'Memory holds earned stars until their flights');
-    assert.equal((await saved(p)).stars,startingScore+(++answers),'an answered card is already saved');
-    await p.locator('.turned .memory-star').waitFor();await act(p,'next-card');
+    const worth=word==='ship'?0:2;answers+=worth;
+    assert.equal((await saved(p)).stars,startingScore+answers,'an answered card is already saved');
+    await p.locator('.turned').waitFor();
+    const stars=await p.locator('.turned .memory-star').evaluateAll(all=>all.map(el=>el.getBoundingClientRect().x));
+    assert.equal(stars.length,worth);
+    if(worth===2) assert(stars[0]-stars[1]>=20,'both stars can be seen');
+    await act(p,'next-card');
   }
   await p.getByRole('heading',{name:'Round complete!'}).waitFor();
-  assert(reviewedShip);assert.equal((await saved(p)).cards.ship.lastRead,'retry');
+  assert(reviewedShip && returned);assert.equal((await saved(p)).cards.ship.lastRead,'retry');
   const roundPicker=p.getByRole('dialog',{name:'You earned a sticker!'});
   await roundPicker.locator('[data-pick="music"]').click({timeout:20000});
   assert.equal(await score.innerText(),String(startingScore+answers));
@@ -1377,26 +1462,23 @@ async function checkPlayFlow() {
   }
   console.log('Chromium passed word and memory sticker awards, album replay, reading and writing, stage and badge progression, sound shelf and bonus words.');
 }
+// `--only=trail,book` runs just those parts, so several can run side by side.
+const checks={
+  picnic:checkPicnic, adventures:checkReadingAdventures, revisions:checkReadingRevisions, alignment:checkWritingAlignment,
+  updates:checkHomeScreenUpdates, trail:checkPocketTrail, hourglass:checkPracticeHourglass, tablet:checkTabletActivitySpace,
+  narration:checkNarration, book:checkLittleBook, deferred:checkDeferredStickers, back:checkWritingBack, long:checkLongLetter,
+  laptop:checkLaptopReward, footer:checkSaveFooter, celebration:checkCelebrationSize, mixed:checkMixedMeadow,
+  landscape:checkLandscapeRewards, first:checkFirstVisit, graduation:checkGraduation, music:checkRewardMusic
+};
 try {
-  if(process.argv.includes('--picnic')) {
-    await checkPicnic();
-  } else if(process.argv.includes('--narration')) {
-    await checkReadingAdventures();
-    await checkNarration();
-  } else if(process.argv.includes('--reward-music')) {
-    await checkRewardMusic();
-    console.log('Reward music passed discovery and Memory in '+(tabletWebKit?'WebKit':'Chromium')+'.');
-  } else {
-    await checkPicnic();
-    await checkReadingAdventures();
-    await checkReadingRevisions();
-    await checkWritingAlignment();
-    await checkHomeScreenUpdates();
-    await checkPocketTrail();
-    await checkPracticeHourglass();
-    await checkTabletActivitySpace();
-    console.log((tabletWebKit?'WebKit':'Chromium')+' passed the iPad reading cards, reward meadow, canvas resizing and save footer checks.');
-    if(!tabletWebKit) {await checkNarration();await checkPlayFlow();await checkRewardMusic();}
+  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7).split(',');
+  const names=only || (process.argv.includes('--picnic')?['picnic']:process.argv.includes('--narration')?['adventures','narration']:
+    process.argv.includes('--reward-music')?['music']:tabletWebKit?Object.keys(checks).slice(0,8):Object.keys(checks));
+  for(const name of names) {
+    assert(checks[name],'No check called '+name);
+    const from=Date.now();
+    await checks[name]();
+    console.log((tabletWebKit?'WebKit':'Chromium')+' passed '+name+' in '+Math.round((Date.now()-from)/1000)+' s');
   }
   assert.deepEqual(errors,[]);
 } finally {await browser.close();}

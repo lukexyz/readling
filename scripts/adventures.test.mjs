@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DAY, availableWords, findNext, startLesson, collect, recordRead, newProfile, normalise,
-  answerLetter, mergeAlbum, packAlbum, stageProgress, STAGES, WORDS} from '../dist/game.js';
+  answerLetter, mergeAlbum, packAlbum, ENTRIES, WORDS} from '../dist/game.js';
 import {bookmark, books, nextDiscovery, nextStory, openLetter, planLetter, readableBooks, setReadAloud, sharedWords, storyWords} from '../dist/adventures.js';
+import {EARLIER_FINDS, albumOf} from './sample-album.mjs';
 
 const noon = new Date(2026,5,5,12).getTime();
 function discover(p,word) {
@@ -10,11 +11,7 @@ function discover(p,word) {
   p.lesson.i=word.length;
   return collect(p,noon);
 }
-function toStageSeven() {
-  const p=newProfile();
-  for(let i=0;i<54;i++) discover(p,findNext(p));
-  return p;
-}
+const toStageSeven=()=>albumOf(EARLIER_FINDS,{when:noon});
 const offer = p => planLetter(p,availableWords(p));
 function readyAlbum() {
   const p=toStageSeven();
@@ -23,32 +20,32 @@ function readyAlbum() {
   return p;
 }
 
-test('two vowel teams arrive before the compound and explicit stage buttons still follow the album',()=>{
+test('the newest compounds wait until their parts are known, and stage buttons follow the album',()=>{
   const p=newProfile(), path=[];
-  while(path.length<108) {
-    if(path.length===46) assert.equal(findNext(p,6),'seed');
-    path.push(findNext(p));
-    discover(p,path.at(-1));
-    if(path.length===52) assert.equal(stageProgress(p)[6].open,true);
+  for(let w;(w=findNext(p));) {
+    if(path.length===60) for(const stage of [2,3]) {
+      const left=availableWords(p,stage).filter(w=>!p.cards[w]);
+      assert.equal(findNext(p,stage),left.find(w=>!ENTRIES.get(w).bonus) || left[0]);
+    }
+    path.push(w);discover(p,w);
   }
-  assert.equal(path[46],'rain');
-  assert.equal(path[51],'coat');
-  assert.equal(path[53],'boat');
-  assert.equal(path[55],'goat');
-  assert.equal(path.indexOf('raincoat'),107);
+  for(const word of ['rain','coat']) assert(path.indexOf(word)<path.indexOf('raincoat'));
   const restricted=newProfile();
   restricted.settings.sounds=restricted.settings.sounds.filter(c=>c!=='oa');
-  for(let i=0;i<65;i++) discover(restricted,findNext(restricted));
+  for(let i=0;i<150;i++) discover(restricted,findNext(restricted));
   assert(!restricted.cards.coat && !restricted.cards.boat);
 });
 
 test('a later reader gets earlier stories and the missing word without resetting the album',()=>{
   const raw=newProfile();
-  for(let i=0;i<110;i++) discover(raw,findNext(raw));
+  let at=noon;
+  while(readableBooks(raw).length<books.length) {const w=findNext(raw);startLesson(raw,w);raw.lesson.i=w.length;collect(raw,at+=1000);}
   delete raw.stories;
   delete raw.cards.goat;
-  const p=normalise(raw);
-  assert.equal(p.stars,550);
+  // Her latest story opened more than ten finds ago, so the word it still needs comes first.
+  for(const word in raw.cards) raw.cards[word].found=noon+Object.keys(raw.cards).indexOf(word);
+  for(const book of books) for(const page of book.pages) for(const word of storyWords(page.line)) if(raw.cards[word]) raw.cards[word].found=noon-1;
+  const p=normalise(raw), stars=p.stars;
   const cat=nextStory(p);
   assert.equal(cat.id,'cat');
   assert.equal(findNext(p),'goat');
@@ -61,7 +58,7 @@ test('a later reader gets earlier stories and the missing word without resetting
   mergeAlbum(p,other);
   mergeAlbum(p,normalise(raw));
   assert.equal(nextStory(p).id,'pot');
-  assert.equal(p.stars,550);
+  assert.equal(p.stars,stars);
   discover(p,findNext(p));
   assert.equal(nextStory(p,'goat').id,'goat');
   assert.deepEqual(normalise({...p,stories:{cat:-1,unknown:2,goat:3}}).stories,{});
@@ -76,18 +73,14 @@ test('a simpler word can isolate one new spelling, even when the same letters ma
   assert.equal(nextDiscovery(p,['bookcase','cake'],'bookcase'),'bookcase');
 });
 
-test('a returning album can pick up a missing pattern without losing a started lesson',()=>{
-  const p=newProfile();
-  for(const stage of STAGES.slice(0,7)) for(const e of stage.core.slice(0,stage.goal)) discover(p,e.word);
-  assert.equal(findNext(p),'rain');
-  discover(p,'car');
-  startLesson(p,'cart');
+test('a started lesson waits while the next find is worked out',()=>{
+  const p=toStageSeven();
+  startLesson(p,'cart') || startLesson(p,findNext(p));
+  const word=p.lesson.word;
   p.lesson.i=2;
-  assert.equal(findNext(p),'rain');
+  findNext(p);
   assert.equal(offer(p),null);
-  assert.equal(p.lesson.i,2);
-  assert.equal(p.lesson.word,'cart');
-  assert.equal(findNext(p,8),'barn');
+  assert.deepEqual([p.lesson.word,p.lesson.i],[word,2]);
 });
 
 test('a familiar short o offers mop among two unfamiliar m pictures',()=>{
@@ -192,30 +185,26 @@ test('all content words in both pages are required, including the changed one',(
   }
 });
 
-test('the early path opens a story by the second word and at least every four finds through 550 stars',()=>{
-  const p=newProfile(), dates=[];
-  let count=0;
-  while(p.stars<550) {
-    discover(p,findNext(p));
-    const ready=readableBooks(p);
-    if(ready.length===count) continue;
-    assert.equal(ready.length,count+1);
-    assert.equal(ready[count],books[count]);
-    dates.push(p.stars);
-    count++;
+test('stories open from the second word, then keep arriving all the way through the woods',()=>{
+  const p=newProfile(), opened=[];
+  let at=noon;
+  for(let w;(w=findNext(p));) {
+    startLesson(p,w);p.lesson.i=w.length;collect(p,at+=1000);
+    while(opened.length<readableBooks(p).length) opened.push(Object.keys(p.cards).length);
   }
-  assert.deepEqual(dates.slice(0,4),[10,30,50,70]);
-  assert.ok(dates.at(-1)>=530);
-  assert.ok(dates.every((n,i)=>!i || n-dates[i-1]<=20));
+  assert.equal(opened.length,books.length);
+  assert.deepEqual(opened.slice(0,3),[2,6,10]);
+  assert(opened.every((n,i)=>!i || n-opened[i-1]<=45),opened.join());
+  assert(opened.at(-1)>250,'some are left for the later stages');
   assert.equal(new Set(books.map(b=>b.id)).size,books.length);
-  assert.equal(count,28);
   const early=normalise({version:1,cards:{cat:{found:1},hat:{found:2}},stars:550});
   assert.deepEqual(readableBooks(early).map(b=>b.id),['cat']);
 });
 
 test('a book always has a valid picture answer and keeps both page marks across reloads',()=>{
   const p=newProfile();
-  for(let n=0;n<110;n++) discover(p,findNext(p));
+  for(let w;(w=findNext(p));) discover(p,w);
+  const stars=p.stars;
   for(const b of books) {
     assert.equal(nextStory(p),b);
     for(const [i,page] of b.pages.entries()) {
@@ -232,5 +221,5 @@ test('a book always has a valid picture answer and keeps both page marks across 
   const again=normalise(JSON.parse(packAlbum(p)));
   assert.equal(nextStory(again),undefined);
   assert.deepEqual(again.stories,p.stories);
-  assert.equal(again.stars,550);
+  assert.equal(again.stars,stars);
 });

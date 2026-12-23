@@ -32,8 +32,14 @@ export function parseCatalogue(source) {
     if(typeof badgeId!=='string' || !Object.hasOwn(badgeNames,badgeId)) throw Error('Unknown badge set in stage '+number);
     return {number,name:typeof name==='string'?name:'Collection '+number,entries,core,
       badges:{id:badgeId,name:badgeNames[badgeId],family:badgeId.split('-').at(-1)},
-      goal:number===1?core.length:Math.min(8,core.length)};
+      goal:number===1?core.length:Math.ceil(core.length*.6)};
   });
+  // The sounds a stage teaches are those first heard in the words needed to finish it.
+  const taught=new Set();
+  for(const stage of ordered) {
+    stage.newSounds=[...new Set(stage.core.slice(0,stage.goal).flatMap(e=>e.sounds))].filter(c=>!taught.has(c));
+    for(const c of stage.entries.flatMap(e=>e.sounds)) taught.add(c);
+  }
   if(ordered[0].number!==1) throw Error('The first collection must be stage 1');
   return {stages:ordered,byWord};
 }

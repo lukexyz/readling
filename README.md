@@ -2,13 +2,17 @@
 
 Serve `dist/` with any static web server. Progress, drawings and earned cards are saved in the player's browser. A grown-up can also sign in with Google to keep a copy in their account, once that is set up as described below.
 
-The logo switches between Readling and Numberling. The public maths game lives at `/numberling/` and keeps its own album. Families moving from the original Numberling address can use **My album → Move this album** to transfer a copy. To update the maths game here, copy the Numberling project's `dist/` into `dist/numberling/` before building Readling. Only browser assets belong in that directory.
+Numberling, the maths game, is paused. Readling no longer links to it. It still opens at `/numberling/` and keeps its own album. Families moving from the original Numberling address can use **My album → Move this album** to transfer a copy. To update the maths game here, copy the Numberling project's `dist/` into `dist/numberling/` before building Readling. Only browser assets belong in that directory.
 
 ## The word collection
 
-[`dist/words.toml`](dist/words.toml) is the editable catalogue. The browser, tests, audio studio and publisher all read it. There are 400 words in 12 stages. Find the original twelve to open Stage 2, then eight different core words in each stage to open the next (or all its core words if there are fewer than eight). A rewrite, memory round or bonus find does not advance that count. Discovery offers core words in the newest open stage first. Every open page keeps its core and bonus discovery buttons while matching words remain. Class sounds apply to every new find.
+[`dist/words.toml`](dist/words.toml) is the editable catalogue. The browser, tests, audio studio and publisher all read it. There are 400 words in 12 stages. Find the original twelve to open Stage 2. After that a stage is finished when she has found three fifths of its core words and has read at least three quarters of its new sounds by herself in Memory on two different days. Her next find in that stage then opens the following one. If she never plays Memory, the next stage opens once this one has no core words left. A rewrite, memory round or bonus find does not advance the count. Class sounds apply to every new find.
 
-Each stage has five badges. The first comes with the stage. The next four arrive every three core finds in the starter collection and every two in the later collections. Tap the stars to see the current set, or open an earlier stage in the word album to see its badges. Existing albums earn the matching badges from their saved words.
+**Next word!** gives two words in three from the earliest stage that is still short. The third comes from elsewhere: an easier word she passed by, or a stretch from her newest stage. When at least three of her last six Memory cards needed help, she gets only the easier words for a while. If no Tiny Story has opened for ten finds, the words for the next one come first. Bonus words come last. Every open page of the album keeps its own core and bonus buttons, which follow the printed order.
+
+The stages and badges she has earned are saved in her album as `badges`, so changing these rules never takes one away. An album from before this rule keeps everything it had opened, and a stage she was part way through keeps its old goal of eight words. `findNext`, `awardBadges` and `stageProgress` in `dist/game.js` hold the rules.
+
+Each stage has five badges. The first comes with the stage. The next three arrive at each quarter of its goal, and the fifth comes with the find that finishes it. Tap the stars to see the current set, or open an earlier stage in the word album to see its badges. Existing albums earn the matching badges from their saved words.
 
 The stages move from the starter words to **sh**, **ch** and other letter teams, more short vowels, consonant clusters, vowel teams, split vowels, vowels with **r**, and finally words with two beats and compounds. In *ship* she writes four letters while **sh** stays lit as one sound; the blend, reveal and memory schedule use **sh / i / p**. In *cake*, **a** and **e** light together. Each traced letter still has its own handwriting, so old albums and unfinished words need no reset. An old class that had every starter sound selected gets the expanded shelf; a limited class keeps its selected letters.
 
@@ -17,6 +21,16 @@ To add a word, put `{ word = "..." }` in a numbered stage's `words` array. Order
 Each word needs a picture in `dist/assets/words/<word>.webp`, a whole word and a continuous slow blend in `dist/assets/audio/{words,blends}/<word>.mp3`, and sound boundaries in `blends/cues.json`. New woodcut cards have one centred subject per square, forest-green ink on ivory paper, and no printed words or borders. Export a 448 × 448 WebP and set `art = "woodcut"` in `dist/words.toml`. Use the narration command below to make the word, slow blend and highlight timings together.
 
 The 47 isolated sounds stay separate. To rebuild the later classroom extracts, use `python scripts/prepare-word-media.py --audio` with Python 3.11+, NumPy, PocketSphinx and FFmpeg. The optional `--sources` flag also prepares older artwork with Pillow. See [the media credits](dist/assets/audio/CREDITS.txt) for the original sources.
+
+## Her little book
+
+After every second find or finished memory round she can add a page to her own book. She writes one common word, such as *can* or *the*, then reads three of her finds and picks one for each gap. The picture shows whatever she chose, and the page keeps her handwriting. Pages take turns with stickers and carry on after the stickers run out.
+
+`dist/my-book.js` holds the sentences, the words that suit each gap and the rules for when a page is due. `dist/book-pages.js` draws the pages. Every common word in a sentence needs a recording in `dist/assets/audio/words/`, because **Read with me** plays the page one word at a time.
+
+## Memory stars
+
+Reading a card by herself on the first try earns two stars. With a hint it earns one. A wrong picture earns none, and that card comes back once at the end of the round for one star. The schedule keeps her first answer.
 
 ## Recording and checking the game
 
@@ -38,7 +52,7 @@ npm test
 
 Keep the key outside the repository. You can also set `ELEVENLABS_API_KEY` locally. New takes use ElevenLabs credits. The generator reuses unchanged recordings and caches raw takes under `scripts/.voice-cache-ana-rita` or `READLING_VOICE_CACHE`. It levels each recording, slows each teaching word without changing pitch and aligns the spelling highlights. Check the pronunciation and timing before committing the MP3s, `blends/cues.json` and `scripts/voice-lock.json` together. `npm run voices -- --check` verifies the files offline. Playback, tests and regular builds never call ElevenLabs.
 
-`npm test` checks catalogue defaults, stage gates, reachability of every word, picture and audio coverage, the memory schedule, saved albums, show and studio. After `npm run build`, run `npm run test:play` for the Chromium playthrough. Install its browser with `npx playwright-core install chromium` or point `CHROMIUM_PATH` at an installed Chromium executable. The test uses the compiled Worker and local equivalents of its stored pictures.
+`npm test` checks catalogue defaults, stage gates, reachability of every word, picture and audio coverage, the memory schedule, saved albums, show and studio. After `npm run build`, run `npm run test:play` for the Chromium playthrough. Add `-- --only=book,trail` to run just some of its parts, which can go side by side. Install its browser with `npx playwright-core install chromium` or point `CHROMIUM_PATH` at an installed Chromium executable. The test uses the compiled Worker and local equivalents of its stored pictures.
 
 ## Her celebration show
 

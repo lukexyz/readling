@@ -52,7 +52,9 @@ export function prepareStarPiano() {
   loaded = Promise.all(STAR_PIANO_NOTES.map(note => samples.get(note)));
 }
 
-export async function playStarNote(index, delay = 0) {
+export async function playStarNote(count, delay = 0) {
+  // A full memory round can bring more stars than there are notes, so the scale starts again.
+  const index = count % STAR_PIANO_NOTES.length;
   const turn = generation;
   if (!loaded) {
     if (!mediaNotes[index]) return;

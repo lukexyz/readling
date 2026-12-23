@@ -193,3 +193,41 @@ main.wrap:has(.letter-game,.story-reader,.bookshelf) {padding-block:clamp(8px,2d
   .swap-initial {display:inline-block;animation:unfold .38s ease-out both}
   @keyframes unfold {from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
 }
+
+/* Her own little book. The print is large and the words she wrote sit on the same line. */
+.book-kit {background:#f3e4d2}
+.book-kit .story-plate {width:clamp(90px,10vw,130px);flex:none}
+.book-kit .book-kit-pen {display:grid;place-items:center;flex:none;width:82px;height:87px;border-radius:12px;color:#8a4a2c;background:#fbf2e4;border:1px solid #dcc4a6}
+.book-writing {min-height:0;border:1px solid var(--line);border-radius:14px;gap:clamp(14px,3dvh,30px);width:min(100%,860px);margin-inline:auto}
+.book-maker h1 strong {font-weight:inherit;color:#9b4a2b}
+.book-sentence {display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:4px .28em}
+.book-token {display:inline-flex;align-items:baseline}
+.book-token .read-token {font:inherit}
+.book-token .sounding {background:#f4dfa4}
+.to-write {background:#f8db88}
+.book-gap {display:inline-block;width:2.6em;height:1em;border-bottom:4px solid #b9b295}
+.book-gap.now {border-color:#bd5b39;background:#f8db8855;border-radius:7px 7px 0 0}
+.own-word {display:inline-flex;align-items:baseline;gap:.04em;height:1.42em;vertical-align:-.44em}
+.own-word svg {height:1.42em;width:auto;flex:none}
+.own-word .own-ink {width:calc(1.42em * var(--wide))}
+.own-word .ink-lines {stroke-width:8.5}
+.own-word .own-print {aspect-ratio:96/138}
+.book-pad {width:min(100%,620px);margin:0;border:2px solid #65765a}
+#bookpad {display:block;width:100%;height:auto;max-height:42dvh;touch-action:none;cursor:crosshair;user-select:none}
+#bookpad .midline {fill:none;stroke:#d8d7c6;stroke-width:.75;stroke-dasharray:3 3}
+#bookpad .baseline {stroke:#bcc2b3;stroke-width:1.2}
+.book-maker>.story-tip {margin-top:16px}
+.book-choices {display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(10px,2vw,22px)}
+.book-choice {font:700 clamp(30px,4vw,46px)/1.1 var(--sans);min-width:3.3em;min-height:76px;padding:12px 24px 16px;background:#fff3cf;border:1px solid #cfb473;border-radius:13px;box-shadow:0 3px 0 #cfb473}
+.book-choice:hover {background:#f8e3a4}
+.page-turner:disabled {opacity:.35;cursor:default}
+.page-count {font-weight:850;font-size:15px;color:var(--sub)}
+.story-link.book-link {background:#f6e3cd;border-color:#d8bd9b}
+@media (min-width:930px) {
+  .kit-grid:has(.book-kit):not(:has(.story-kit)) {grid-template-columns:repeat(3,1fr)}
+  .kit-grid:has(.book-kit):has(.story-kit) {grid-template-columns:1fr 1fr}
+}
+@media (min-width:591px) and (max-width:929px) {
+  .kit-grid:has(.story-kit):has(.book-kit) .story-kit {grid-column:auto}
+  .kit-grid:has(.book-kit):not(:has(.story-kit)) .book-kit {grid-column:1/-1;min-height:95px}
+}

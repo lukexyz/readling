@@ -27,7 +27,7 @@ p{line-height:1.52}
 #masthead{border-bottom:1px solid var(--line);background:#fcfaf2}
 .mast-row{display:flex;align-items:center;gap:36px;min-height:79px}
 .brand,.parents-link,.tab,.shelf-toggle,.back,.ink-tools button,.round-button,.undo-piece{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:none;border:0;font-weight:800}
-.brand{padding:0;gap:11px;font:32px/1 var(--serif);letter-spacing:-1.9px}
+.brand{padding:0;gap:11px;min-width:44px;min-height:44px;flex:none;color:inherit;font:32px/1 var(--serif);letter-spacing:-1.9px}
 .brand img{width:41px;height:41px;transform:rotate(-4deg)}
 .tabs{display:flex;align-items:center;gap:5px}
 .tab{padding:10px 15px;font-size:15px;border:1px solid transparent;border-radius:24px;gap:7px;min-height:41px}
@@ -367,6 +367,7 @@ body>.show-floor{position:fixed;inset:auto 0 0;width:min(100%,960px);height:min(
 .round-done .show-stage .reveal-art .stamp-face{max-width:54cqh}
 .memory-star{display:inline-flex;align-items:center;justify-content:center;color:#775418;background:#fff2bc;border:1px solid #c8ab5e;border-radius:50%;width:23px;height:23px}
 .stamp>.memory-star{position:absolute;right:-3px;top:-4px}
+.stamp>.memory-star+.memory-star{right:23px}
 .round-done .reveal-art .stamp,.round-done .reveal-art .stamp-face{min-width:0}
 .round-done .show-stage + .actions{margin-top:18px}
 .round-done .reveal-art .stamp-face{width:clamp(58px,9.5vw,112px)}
@@ -550,8 +551,6 @@ dialog .actions{margin-top:12px}
   .album-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media(max-width:960px){
-  #masthead .picker-trigger{position:relative}
-  #masthead .picker-caret{position:absolute;left:25px;bottom:3px;width:13px;height:13px;background:#fcfaf2;opacity:1}
 }
 @media(min-width:791px) and (max-width:850px){
   .mast-row{column-gap:12px}
@@ -569,7 +568,7 @@ dialog .actions{margin-top:12px}
 }
 @media(min-width:591px) and (max-width:960px){
   .mast-row:has(.practice-hourglass:not([hidden])){column-gap:8px}
-  .mast-row:has(.practice-hourglass:not([hidden])) .picker-trigger{gap:5px}
+  .mast-row:has(.practice-hourglass:not([hidden])) .brand{gap:5px}
   .mast-row:has(.practice-hourglass:not([hidden])) :is(.parents-link span,.star-label,.mast-rule){display:none}
   .mast-row:has(.practice-hourglass:not([hidden])) .parents-link{min-width:44px;min-height:44px}
   .mast-row:has(.practice-hourglass:not([hidden])) .tab{white-space:nowrap}
@@ -744,8 +743,7 @@ dialog .actions{margin-top:12px}
   .mast-row:has(.practice-hourglass:not([hidden])) .badge-menu>summary{gap:2px;padding-inline:2px}
 }
 @media(max-width:350px) and (max-height:740px){
-  #masthead .picker-trigger{min-width:32px}
-  #masthead .picker-caret{left:21px;bottom:7px}
+  .brand{min-width:32px}
   .mast-row .tabs{gap:0}
   .brand img{width:26px;height:26px}
   .tab{padding-inline:2px}

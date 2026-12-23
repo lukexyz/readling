@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {STAGES,DAY,newProfile,normalise,startLesson,collect,dueWords,reviewQueue,pictureChoices,recordRead} from '../dist/game.js';
+import {STAGES,DAY,newProfile,normalise,startLesson,collect,dueWords,reviewQueue,pictureChoices,recordRead,readAgain} from '../dist/game.js';
 const WORDS=STAGES[0].entries.map(e=>e.word);
 // Checks for the memory schedule in dist/game.js. They use words from the first collection,
 // so they need updating if those words change.
@@ -41,10 +41,25 @@ test('an unaided read rests each due sound for a day and clears the quick check'
   assert.equal(recordRead(p,'cat',{},now),true);
   assert.equal(p.cards.cat.due,0);
   assert.equal(p.cards.cat.assisted,false);
-  assert.equal(p.stars,stars+1);
+  assert.equal(p.stars,stars+2);
   for(const c of 'cat') assert.deepEqual(p.sounds[c],{box:1,due:now+DAY,right:1,hinted:0,wrong:0,seen:now});
   assert.equal(p.sounds.h.box,0);
   assert.deepEqual(dueWords(p,now),['hat']);
+});
+
+test('reading a card by herself earns more than a hint, and a wrong picture earns nothing until it comes back', () => {
+  const p=album(['cat','hat','mat']), now=START+DAY+10*MIN, before=p.stars;
+  recordRead(p,'cat',{},now);
+  assert.equal(p.stars,before+2);
+  recordRead(p,'hat',{heard:true},now);
+  assert.equal(p.stars,before+3);
+  recordRead(p,'mat',{picked:'cat'},now);
+  assert.equal(p.stars,before+3);
+  const card=structuredClone(p.cards.mat), sounds=structuredClone(p.sounds);
+  assert.equal(readAgain(p,'mat','hat'),0);
+  assert.equal(readAgain(p,'mat','mat'),1);
+  assert.equal(p.stars,before+4,'missing a card and then reading it never beats reading it first');
+  assert.deepEqual([p.cards.mat,p.sounds],[card,sounds],'the schedule keeps her first answer');
 });
 
 test('a sound that is not due keeps its date', () => {

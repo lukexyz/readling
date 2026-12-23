@@ -4,14 +4,12 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {parseCatalogue} from '../dist/catalogue.js';
 import {STAGES,ENTRIES,WORDS,TALES,soundsOf,unitsOf,newProfile,normalise,stageProgress,availableWords,
-  findNext,startLesson,collect,reviewQueue,recordRead,swapPairs,packAlbum,mergeAlbum,DAY} from '../dist/game.js';
+  findNext,startLesson,reviewQueue,recordRead,swapPairs,packAlbum,mergeAlbum,DAY} from '../dist/game.js';
 import {checkWordMedia} from './word-media.mjs';
+import {EARLIER_FINDS,albumOf,find,practise} from './sample-album.mjs';
 
 const starter='cat hat mat dog log pot sun bug cup hen pen pig'.split(' ');
-const time=1e12, find=(p,w,when=time)=>{
-  assert.equal(startLesson(p,w),true,w);
-  p.lesson.i=w.length;return collect(p,when);
-};
+const time=1e12;
 function fullStarter() {
   const p=newProfile();for(const w of starter)find(p,w);return p;
 }
@@ -46,28 +44,82 @@ test('each unique word has a real picture, MP3s, and one ordered change time per
   assert.notDeepEqual(soundsOf('book').slice(1,2),soundsOf('moon').slice(1,2));
   assert(cues.lighthouse.length>4 && TALES.cat);
 });
-test('normal discovery reaches every word exactly once; unlocking never counts a bonus or a rewrite',()=>{
-  const p=newProfile(),seen=new Set(),opened=[];
+test('normal discovery reaches every word exactly once and opens each stage in turn, with bonus words last',()=>{
+  const p=newProfile(),seen=[],opened=[];
   assert.deepEqual(availableWords(p),starter);
   assert.equal(startLesson(p,'ship'),false);
   for(let w;(w=findNext(p));) {
-    assert(!seen.has(w));seen.add(w);
-    const before=stageProgress(p), stage=before.find(s=>s.stage.number===ENTRIES.get(w).stage);
+    assert(!seen.includes(w));
+    if(ENTRIES.get(w).bonus) assert(availableWords(p).every(other=>p.cards[other] || ENTRIES.get(other).bonus));
+    seen.push(w);practise(p);
+    const stage=stageProgress(p).find(s=>s.stage.number===ENTRIES.get(w).stage);
     assert(stage.open);
     const result=find(p,w);
     if(result.unlocked) {
       assert.equal(stage.found,stage.stage.goal-1);
-      assert.equal(ENTRIES.get(w).bonus,false);
-      assert.equal(ENTRIES.get(findNext(p)).stage,result.unlocked);
-      assert([...seen].every(w=>!ENTRIES.get(w).bonus),'the default path to a new stage requires no bonus finds');
+      assert.equal(result.badgeEarned,5,'a stage always opens beside the fifth badge');
       opened.push(result.unlocked);
     }
     assert.equal(find(p,w).unlocked,null);
   }
-  assert.equal(seen.size,WORDS.length);
+  assert.equal(seen.length,WORDS.length);
   assert.deepEqual(opened,STAGES.slice(1).map(s=>s.number));
   assert.equal(p.stars,5*WORDS.length);
   assert.deepEqual(Object.keys(normalise(JSON.parse(packAlbum(p))).cards),WORDS);
+});
+test('a stage needs three fifths of its words and most of its new sounds read on two days',()=>{
+  const p=fullStarter(), [,ships,vowels]=STAGES, now=()=>stageProgress(p);
+  assert.deepEqual([ships.goal,vowels.goal],[Math.ceil(ships.core.length*.6),Math.ceil(vowels.core.length*.6)]);
+  assert(ships.newSounds.includes('sh') && !ships.newSounds.includes('a'));
+  for(const {word} of ships.core.slice(0,ships.goal)) find(p,word);
+  assert.deepEqual([now()[1].badgeRank,now()[1].reading,now()[2].open],[4,true,false]);
+  assert(now()[1].sounds.needed>0);
+  // One read on the day of the find and one the day after.
+  for(const day of [0,1]) for(const c of ships.newSounds) {
+    const word=ships.core.slice(0,ships.goal).find(e=>e.sounds.includes(c)).word;
+    recordRead(p,word,{},time+(day+.01)*DAY+300000);
+  }
+  assert(now()[1].sounds.ready>=now()[1].sounds.needed);
+  const result=find(p,ships.core[ships.goal].word);
+  assert.deepEqual([result.badgeEarned,result.unlocked],[5,3]);
+  // A slip later never takes a stage away.
+  for(const c in p.sounds) p.sounds[c].box=0;
+  assert(stageProgress(normalise(JSON.parse(packAlbum(p))))[2].open);
+});
+test('without any memory practice every stage still opens once its words run out',()=>{
+  const p=newProfile();let last;
+  for(let w;(w=findNext(p));) last=find(p,w);
+  assert(last.word && stageProgress(p).every(s=>s.badgeRank===5));
+});
+test('an album from before the longer goals keeps every stage and badge, and its current stage keeps the shorter goal',()=>{
+  const old=fullStarter();
+  for(const stage of STAGES.slice(1,4)) for(const e of stage.core.slice(0,stage.number===4?5:8)) {old.badges.fill(1);find(old,e.word);}
+  delete old.badges;
+  const p=normalise(JSON.parse(JSON.stringify(old)));
+  assert.deepEqual(p.badges.slice(0,5),[5,5,5,3,0]);
+  assert.deepEqual([stageProgress(p)[3].goal,stageProgress(p)[3].nextBadgeAt],[8,6]);
+  const next=STAGES[3].core.slice(5,8).map(e=>find(p,e.word));
+  assert.deepEqual(next.map(r=>r.unlocked),[null,null,5]);
+  assert.equal(stageProgress(p)[4].goal,STAGES[4].goal);
+});
+test('two finds in three fill the earliest short stage, and the third is an easier or a harder word',()=>{
+  const p=albumOf(EARLIER_FINDS), kinds=[];
+  for(let i=0;i<24;i++) {
+    practise(p);
+    const open=stageProgress(p).filter(s=>s.open), newest=open.at(-1).stage.number;
+    const short=open.find(s=>s.found<s.stage.goal)?.stage.number ?? newest;
+    const w=findNext(p), stage=ENTRIES.get(w).stage;
+    kinds.push(stage===short?'main':stage===newest?'stretch':'other');find(p,w,time+i+1);
+  }
+  assert(kinds.filter(k=>k==='main').length>=14,kinds.join());
+  assert(kinds.filter(k=>k==='stretch').length>=6,kinds.join());
+  // Half of her latest reads needed help, so the stretch waits.
+  const recent=Object.keys(p.cards).slice(-6);
+  recent.forEach((w,i)=>recordRead(p,w,i%2?{}:{heard:true},time+DAY+i));
+  for(let i=0;i<6;i++) {
+    const newest=stageProgress(p).filter(s=>s.open).at(-1).stage.number, w=findNext(p);
+    assert(ENTRIES.get(w).stage<newest,w);find(p,w,time+DAY+100+i);
+  }
 });
 test('a restricted v1 class stays restricted; saved cards, ink and in-progress lessons survive',()=>{
   const p=fullStarter(), ink=[[[11,12],[40,60]]];
@@ -91,6 +143,7 @@ test('every graduation keeps the completed badges and opens the next five-piece 
     assert.equal(current().nextBadgeAt,milestones[0]);
     if(STAGES[index+1]) assert.equal(stageProgress(p)[index+1].badgeRank,0);
     for(let i=0;i<stage.goal;i++) {
+      practise(p);
       const result=find(p,stage.core[i].word), rank=1+milestones.filter(n=>n<=i+1).length;
       assert.equal(current().badgeRank,rank);
       assert.equal(result.badgeEarned,milestones.includes(i+1)?rank:0);
@@ -107,18 +160,20 @@ test('every graduation keeps the completed badges and opens the next five-piece 
   assert.equal(art.size,STAGES.length*5);
   assert(stageProgress(normalise(JSON.parse(packAlbum(p)))).every(s=>s.badgeRank===5 && s.nextBadgeAt===null));
 });
-test('bonus finds, rewrites and memory keep the same badges; merging old albums restores earned sets',()=>{
+test('bonus finds, rewrites and memory keep the same badges; merging two tablets keeps the most earned on either',()=>{
   assert.equal(stageProgress(newProfile())[0].nextBadgeAt,3);
-  const p=fullStarter();
-  assert.equal(stageProgress(p)[1].nextBadgeAt,2);
+  const p=fullStarter(), core=STAGES[1].core.map(e=>e.word);
+  assert.equal(stageProgress(p)[1].nextBadgeAt,4);
   find(p,'ship');find(p,'shop');find(p,'ship');recordRead(p,'ship');
   assert.equal(stageProgress(p)[1].badgeRank,1);
   assert.equal(stageProgress(p)[1].found,1);
-  const other=fullStarter();find(other,'fish');
+  const other=fullStarter();for(const w of core.slice(1,4))find(other,w);
   const copy=mergeAlbum(normalise(p),normalise(other));
-  assert.deepEqual(stageProgress(copy).slice(0,3).map(s=>s.badgeRank),[5,2,0]);
+  assert.deepEqual(copy.badges.slice(0,3),[5,2,0]);
   copy.settings.sounds=[];
   assert.deepEqual(stageProgress(copy).slice(0,3).map(s=>s.badgeRank),[5,2,0]);
+  other.badges[2]=1;
+  assert.equal(mergeAlbum(normalise(p),normalise(other)).badges[2],1);
 });
 test('memory attributes a team hint to sh and aligns unequal lengths without marking a shared suffix',()=>{
   const p=fullStarter();for(const w of ['ship','shop','chip'])find(p,w);

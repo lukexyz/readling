@@ -1,4 +1,4 @@
-import {ENTRIES, STAGES, WORDS, unitsOf} from './catalogue.js';
+import {ENTRIES, WORDS, unitsOf} from './catalogue.js';
 import {woodlandBooks, fartherBooks} from './early-stories.js';
 
 // The y in puppy and the ee in bee use the same sound clip but are different
@@ -8,29 +8,21 @@ function encountered(profile) {
   return new Set(Object.keys(profile.cards).flatMap(word => patterns.get(word)));
 }
 
-export function nextDiscovery(profile, available, usual) {
-  if (!usual || ENTRIES.get(usual).bonus) return usual;
-  const stage = STAGES.find(s => s.number === ENTRIES.get(usual).stage);
-  const found = stage.core.filter(e => profile.cards[e.word]).length;
-  if (stage.number === 1) return usual;
-
-  // Spread the vowel teams through Stage 6. Returning readers can fill the
-  // same gaps, including the second example needed for the boat story.
-  if (stage.number >= 6) {
-    if ((stage.number > 6 || found >= 2) && available.includes('rain')) return 'rain';
-    if ((stage.number > 6 || found >= 7) && available.includes('coat')) return 'coat';
-    if (stage.number > 6 && found && available.includes('boat')) return 'boat';
-  }
-  // Give a newly opened stage its first finds, then fill gaps for earlier
-  // stories, including books published after this reader passed that stage.
+// Tiny stories are spaced out along the way. Ten finds after the last one opened,
+// the words for the next story come first.
+export function owedStory(profile, available) {
+  const found = word => profile.cards[word].found || 0;
+  const opened = Math.max(0, ...readableBooks(profile).map(book => Math.max(...bookWords(book).map(found))));
+  if (Object.keys(profile.cards).filter(word => found(word) > opened).length < 10) return null;
   for (const book of books) {
     const missing = bookWords(book).filter(word => !profile.cards[word]);
-    if (!missing.length || !missing.every(word => available.includes(word))) continue;
-    const latest = Math.max(...missing.map(word => ENTRIES.get(word).stage));
-    if (latest < stage.number && (found >= 2 || latest < stage.number - 1)) return missing[0];
+    if (missing.length && missing.every(word => available.includes(word))) return missing[0];
   }
-  if (!found) return usual;
+  return null;
+}
 
+export function nextDiscovery(profile, available, usual) {
+  if (!usual || ENTRIES.get(usual).bonus || ENTRIES.get(usual).stage === 1) return usual;
   const met = encountered(profile);
   const missing = patterns.get(usual).filter(pattern => !met.has(pattern));
   if (new Set(missing).size < 2) return usual;

@@ -41,13 +41,21 @@ Readling is a game for a four-year-old who has started phonics at school. The ai
 - Grown-ups has a try-out mode for the show. Any mix of its parts can be ticked and played without changing her show, and it reports how long that show runs, when her picture appears and when each part plays. It is how we find out which parts are worth keeping.
 - The show keeps real time on a slow tablet by taking several small steps for each frame it manages to draw. An early version slowed down instead, and its sounds drifted away from its pictures.
 
+## Reading first, December 2026
+
+The stages had started opening faster than the reading behind them. Eight words opened the next stage, so *hummingbird* could arrive before *jam*, and a wrong card in Memory earned the same star as a right one. The celebrations had also grown much faster than the reading.
+
+A stage now asks for more of its words, and for its new sounds to be read on two different days. The easy words she skipped come back as quick wins, with a harder one now and then. The new reward is a book she makes herself. She writes the common words, reads her own finds to fill the gaps and gets a silly picture for it.
+
+Numberling is paused. If it comes back, it should be one game in which she writes the number herself and collects something. Try it with real objects and a cloth first.
+
 ## What makes a celebration work in the meadow
 
 **Watch where it takes off and lands.** The outline from the whale footage made it hard to judge the turn of the body during the breach. The reference was still good for timing. In Blender we could watch the same leap from the game camera and a second angle side by side, then render the approved angle to transparent WebP sprite sheets. The orca’s splash can land beside the word and leave the rest of the meadow visible. Silver relay lost its middle take because it looked too much like the first. An extra visitor, a different arc or a full flip gives her a change she can recognise.
 
 **Give the visitors room.** The rabbit was cute on its own and enormous beside *hat*. Flowers need roots in the illustrated grass. The animals need their feet anchored to the bottom of their own scene so they stay on the ground when the page scrolls. Give the elephants and rabbits opposite sides, and check the space below a row of four memory pictures as well as beside a single find. We can enlarge the meadow while keeping a rabbit small and sharp at its native resolution. The placement viewer lets us step through one animation at a time and pause at the widest part of a hop or splash. [Animation viewer](https://readling.me/animation-viewer.html)
 
-**Compare the artwork in the game frame.** Scarlet poppies, moonflowers and sunflowers each have three levels of growth. For the grass at their feet, the four Blender studies are Dewdrop lawn, Honey foxtails, Clover confetti and Bluebell dance. They can play side by side beneath the same flower so we can see whether the grass frames or hides it. We dropped the snail and the rainbow ribbon and slide. The three JavaScript rainbow studies try raindrops, pieces of coloured glass and butterflies gathering into an arch. The grass and rainbow studies are still choices to try in the meadow, including in grey on the Daylight. [Grass studies](https://readling.me/grass-concepts.html) · [Rainbow studies](https://readling.me/rainbow-concepts.html)
+**Compare the artwork in the game frame.** Scarlet poppies, moonflowers and sunflowers each have three levels of growth. For the grass at their feet, the four Blender studies are Dewdrop lawn, Honey foxtails, Clover confetti and Bluebell dance. They can play side by side beneath the same flower so we can see whether the grass frames or hides it. We dropped the snail and the rainbow ribbon and slide. The three JavaScript rainbow studies try raindrops, pieces of coloured glass and butterflies gathering into an arch. The grass and rainbow studies did not go into the game. Their pages were cleared out in December 2026 and are still in the project’s history.
 
 ## What the iPad photos caught
 

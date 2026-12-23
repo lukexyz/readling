@@ -3,7 +3,7 @@
 blender -b -t 8 --python-exit-code 1 -P studies/badges/render.py
 Add -- proof to render a small sample of each family without saving the master.
 Add -- editions to render the later stages' finishes and engravings.
-After both full renders, run python studies/badges/pack.py --game.
+After both full renders, run python studies/badges/pack.py.
 """
 import math
 import sys

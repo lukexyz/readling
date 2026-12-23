@@ -5,3 +5,4 @@
 __pycache__/
 /scripts/.voice-cache-*
 /dist/server/
+/ref/

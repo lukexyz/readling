@@ -4,7 +4,8 @@ import {woodlandByKey,woodlandShots} from './woodland.js';
 import {prismByFamily,prismShots} from './prism.js';
 import {STAGES, ENTRIES, WORDS, TALES, CLASS_SOUNDS, unitsOf, soundsOf} from './catalogue.js';
 import {SOUNDS} from './phonics.js';
-import {mergeLetter, nextDiscovery, readLetter, readableBooks} from './adventures.js';
+import {mergeBook, newBook, readBook} from './my-book.js';
+import {mergeLetter, nextDiscovery, owedStory, readLetter, readableBooks} from './adventures.js';
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
 const starterSounds=[...new Set(STAGES[0].entries.flatMap(e=>e.sounds))].sort().join('');
@@ -56,7 +57,7 @@ function inkForWord(raw, word) {
   });
 }
 function newProfile() {
-  return {version:1, cards:{}, sounds:{}, letters:{}, stories:{}, stars:0, lesson:null, scene:[], show:{picks:[],tasks:0},
+  return {version:1, cards:{}, sounds:{}, letters:{}, stories:{}, badges:STAGES.map((_,i)=>i?0:1), stars:0, lesson:null, scene:[], show:{picks:[],tasks:0}, book:newBook(),
     settings:{voice:true, sparkles:true, fanfare:true, memoryFirst:true, sounds:[...CLASS_SOUNDS]}};
 }
 function normalise(raw) {
@@ -106,6 +107,9 @@ function normalise(raw) {
   if (Array.isArray(selected)) p.settings.sounds=CLASS_SOUNDS.filter(c=>selected.includes(c));
   else if(typeof selected==='string' && [...new Set(selected)].sort().join('')!==starterSounds)
     p.settings.sounds=CLASS_SOUNDS.filter(c=>c.length===1 && selected.includes(c));
+  // Every stage and badge she has earned stays hers, even when the rules for earning them change.
+  p.badges=Array.isArray(raw.badges)?STAGES.map((_,i)=>clamp(Math.floor(num(raw.badges[i])),i?0:1,BADGES_PER_STAGE)):earlierBadges(p);
+  awardBadges(p);
   const l=raw.lesson;
   if(l && isWord(l.word)) {
     p.lesson={word:l.word,i:clamp(Math.floor(num(l.i)),0,l.word.length),ink:inkForWord(l.ink,l.word),help:!!l.help};
@@ -118,20 +122,57 @@ function normalise(raw) {
   const show=raw.show && typeof raw.show==='object'?raw.show:null;
   p.show.picks=SHOW.map(s=>s.id).filter(id=>Array.isArray(show?.picks) && show.picks.includes(id));
   p.show.tasks=show?tally(show.tasks):Object.keys(p.cards).length;
+  p.book=readBook(p,raw.book);
   return p;
 }
 export const BADGES_PER_STAGE=5;
-function stageProgress(p) {
+const STEPS=BADGES_PER_STAGE-1;
+const coreFound=(p,stage)=>stage.core.filter(e=>p.cards[e.word]).length;
+// Albums saved before badges were stored opened a stage after eight words.
+const earlierGoal=stage=>stage.number===1?stage.goal:Math.min(8,stage.core.length);
+function earlierBadges(p) {
   let open=true;
   return STAGES.map(stage=>{
-    const found=stage.core.filter(e=>p.cards[e.word]).length;
-    // Opening the stage awards its first badge. The last one lands on its graduation word.
-    const steps=BADGES_PER_STAGE-1;
-    const badgeRank=open?1+Math.floor(Math.min(found,stage.goal)*steps/stage.goal):0;
-    const nextBadgeAt=open && badgeRank<BADGES_PER_STAGE?Math.ceil(badgeRank*stage.goal/steps):null;
-    const result={stage,open,found,badgeRank,nextBadgeAt};
-    open=open && found>=stage.goal;
-    return result;
+    const goal=earlierGoal(stage), found=Math.min(coreFound(p,stage),goal);
+    const rank=open?1+Math.floor(found*STEPS/goal):0;
+    open=open && found>=goal;
+    return rank;
+  });
+}
+// A stage she was part way through keeps that shorter goal. It shows as more badges than the new goal would give.
+function stageGoal(p, stage, i) {
+  return p.badges[i]>1+Math.floor(coreFound(p,stage)*STEPS/stage.goal)?earlierGoal(stage):stage.goal;
+}
+// A sound reaches its third box once she has read it unaided on two different days. One slip sends it back,
+// so most of a stage's new sounds are enough.
+function newSoundReads(p, stage, i) {
+  const waiting=stage.newSounds.filter(c=>!(p.sounds[c]?.box>=2)), total=stage.newSounds.length;
+  // Stage 1 and a stage she had already started under the shorter goal ask only for words.
+  const needed=stage.number===1 || stageGoal(p,stage,i)<stage.goal?0:Math.ceil(total*.75);
+  return {ready:total-waiting.length,needed,waiting:needed?waiting:[]};
+}
+// Opening a stage gives its first badge. The next three follow her finds. The last one, and the next stage,
+// come with a find once she has enough words and can read the new sounds. With no words left here,
+// the next stage opens anyway, so she is never stuck.
+function awardBadges(p, word) {
+  const allowed=new Set(p.settings.sounds);
+  STAGES.forEach((stage,i)=>{
+    if(!p.badges[i]) return;
+    const found=coreFound(p,stage), goal=stageGoal(p,stage,i);
+    const finished=stage.core.every(e=>p.cards[e.word] || !e.sounds.every(c=>allowed.has(c))) && found>=Math.min(8,stage.core.length);
+    const reads=newSoundReads(p,stage,i);
+    const passed=ENTRIES.get(word)?.stage===stage.number && found>=goal && reads.ready>=reads.needed;
+    p.badges[i]=Math.max(p.badges[i],finished || passed?BADGES_PER_STAGE:1+Math.min(STEPS-1,Math.floor(found*STEPS/goal)));
+    if(p.badges[i]===BADGES_PER_STAGE && i+1<STAGES.length) p.badges[i+1] ||= 1;
+  });
+}
+function stageProgress(p) {
+  return STAGES.map((stage,i)=>{
+    const found=coreFound(p,stage), goal=stageGoal(p,stage,i), badgeRank=p.badges[i], open=badgeRank>0;
+    const unfinished=open && badgeRank<BADGES_PER_STAGE;
+    return {stage,open,found,goal,badgeRank,nextBadgeAt:unfinished && found<goal?Math.max(found+1,Math.ceil(badgeRank*goal/STEPS)):null,
+      // She has the words. Reading the new sounds again in Memory opens the next stage.
+      reading:unfinished && found>=goal, sounds:newSoundReads(p,stage,i)};
   });
 }
 function availableWords(p, number) {
@@ -139,14 +180,28 @@ function availableWords(p, number) {
   return stageProgress(p).filter(s=>s.open && (!number || s.stage.number===number))
     .flatMap(s=>s.stage.entries.filter(e=>e.sounds.every(c=>allowed.has(c))).map(e=>e.word));
 }
+// When half of her latest reads needed help, she gets words from earlier stages for a while.
+function needsEasier(p) {
+  const recent=Object.values(p.cards).filter(c=>c.reviewed).sort((a,b)=>b.reviewed-a.reviewed).slice(0,6);
+  return recent.filter(c=>c.lastRead!=='independent').length>=3;
+}
+// Two words out of three fill the earliest stage that is still short. The third comes from elsewhere:
+// an easy one she passed by, or a stretch from her newest stage while she fills an earlier gap.
 function findNext(p, number, bonusOnly=false) {
-  // Explicit album choices keep their printed order. The main path can look back.
   const available=availableWords(p,number).filter(w=>!p.cards[w]);
-  const latest=ENTRIES.get(available.at(-1))?.stage;
-  const page=available.filter(w=>ENTRIES.get(w).stage===latest);
-  if(bonusOnly) return page.find(w=>ENTRIES.get(w).bonus);
-  const usual=page.find(w=>!ENTRIES.get(w).bonus) || page[0];
-  return number ? usual : nextDiscovery(p,available,usual);
+  const core=available.filter(w=>!ENTRIES.get(w).bonus);
+  if(bonusOnly) return available.find(w=>ENTRIES.get(w).bonus);
+  // Explicit album choices keep their printed order. Bonus words wait until the rest are found.
+  if(number || !core.length) return core[0] || available[0];
+  const story=owedStory(p,core);
+  if(story) return story;
+  const stageOf=w=>ENTRIES.get(w).stage, open=stageProgress(p).filter(s=>s.open), newest=open.at(-1).stage.number;
+  const short=open.find(s=>s.found<s.stage.goal && core.some(w=>stageOf(w)===s.stage.number))?.stage.number ?? newest;
+  const main=core.filter(w=>stageOf(w)===short), passed=core.filter(w=>stageOf(w)<newest);
+  const other=short===newest?passed:core.filter(w=>stageOf(w)===newest);
+  const third=Object.keys(p.cards).length%3===2;
+  const page=needsEasier(p)?(short===newest?passed:main):third?other:main;
+  return nextDiscovery(p,core,page[0] || main[0] || other[0] || core[0]);
 }
 function getLevel(p) {return 1+Math.floor(Object.keys(p.cards).length/3);}
 function startLesson(p,word) {
@@ -158,7 +213,7 @@ function collect(p, now=Date.now()) {
   const l=p.lesson;
   if(!l || l.i!==l.word.length || !isWord(l.word)) return null;
   if(!p.cards[l.word] && !availableWords(p).includes(l.word)) return null;
-  const before=stageProgress(p);
+  const before=[...p.badges];
   const existing=p.cards[l.word];
   if(existing) {
     l.ink.forEach((lines,i)=>{if(lines.length) existing.ink[i]=lines;});
@@ -166,13 +221,14 @@ function collect(p, now=Date.now()) {
     p.cards[l.word]={found:now,due:now+SOON,reviews:0,reviewed:0,assisted:l.help,ink:l.ink};
     for(const c of soundsOf(l.word)) p.sounds[c] ||= {box:0,due:now+SOON,right:0,hinted:0,wrong:0,seen:0};
     p.stars+=5;
+    awardBadges(p,l.word);
     finishTask(p);
   }
   p.lesson=null;
-  const after=stageProgress(p), i=after.findIndex(s=>s.stage.number===ENTRIES.get(l.word).stage);
-  const unlocked=after.findLast((s,index)=>s.open && !before[index].open);
+  const i=STAGES.findIndex(s=>s.number===ENTRIES.get(l.word).stage);
+  const unlocked=p.badges.findLastIndex((rank,index)=>rank && !before[index]);
   return {word:l.word, fresh:!existing, levelUp:!existing && Object.keys(p.cards).length%3===0,
-    badgeEarned:after[i].badgeRank>before[i].badgeRank?after[i].badgeRank:0, unlocked:unlocked?.stage.number ?? null};
+    badgeEarned:p.badges[i]>before[i]?p.badges[i]:0, unlocked:STAGES[unlocked]?.number ?? null};
 }
 
 // A letter is a first look at new print, never a Memory review. Only a
@@ -266,8 +322,18 @@ function recordRead(p, word, {picked=word, asked=[], heard=false}={}, now=Date.n
     else if(unaided) card.firstMatch=now;
   }
   card.lastRead=picked!==word?'retry':unaided?'independent':'hint';
-  card.reviews++; card.reviewed=now; card.assisted=!unaided; p.stars++;
+  card.reviews++; card.reviewed=now; card.assisted=!unaided;
+  p.stars+=starsFor(card);
   return unaided;
+}
+// Reading a card by herself earns two stars, and with a hint one. A wrong picture earns none until the card
+// comes back at the end of the round, so guessing never pays better than reading.
+const starsFor=card=>({independent:2,hint:1,retry:0})[card.lastRead];
+// The second look at a card she missed. The schedule keeps her first answer.
+function readAgain(p, word, picked) {
+  if(!p.cards[word] || picked!==word) return 0;
+  p.stars++;
+  return 1;
 }
 // A new find and a finished memory round each count as a task. Her first task earns a choice of two things
 // to add to her show, and every second task after that earns another.
@@ -306,8 +372,12 @@ function mergeAlbum(p, other) {
   // Her show keeps everything added on either tablet.
   p.show.picks=SHOW.map(s=>s.id).filter(id=>p.show.picks.includes(id) || other.show.picks.includes(id));
   p.show.tasks=Math.max(p.show.tasks,other.show.tasks);
+  mergeBook(p,other.book);
+  const settings=wasEmpty && Object.keys(other.cards).length?other.settings:p.settings;
+  p.badges=p.badges.map((rank,i)=>Math.max(rank,other.badges[i]));
+  awardBadges({...p,settings});
   // A tablet with no finds yet takes the other album's settings and scene, but keeps a word she has started.
-  if(wasEmpty && Object.keys(other.cards).length) {p.settings=other.settings;p.scene=other.scene;p.lesson ||= other.lesson;}
+  if(settings===other.settings) {p.settings=settings;p.scene=other.scene;p.lesson ||= other.lesson;}
   return p;
 }
 // The copy that is saved online. Loading it first puts the words and sounds in a set order, so two tablets
@@ -340,4 +410,4 @@ function pathData(points) {
   const path='M'+points.map(p=>p.join(' ')).join(' L');
   return points.length===1?path+' l0.05 0':path;
 }
-export {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, answerLetter, dueWords, reviewQueue, pictureChoices, recordRead, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData};
+export {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, answerLetter, dueWords, reviewQueue, pictureChoices, recordRead, starsFor, readAgain, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData};

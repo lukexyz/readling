@@ -63,6 +63,7 @@ async function writeStroke(p) {
   await p.mouse.move(box.x+box.width*.4,box.y+box.height*.3);await p.mouse.down();
   await p.mouse.move(box.x+box.width*.6,box.y+box.height*.65,{steps:4});await p.mouse.up();
 }
+async function nextLetter(p) {await writeStroke(p);await act(p,'next-sound');}
 async function traceAndBlend(p,word,first=0) {
   await p.locator('.copy-word[aria-label="'+word+'"]').waitFor();
   for(let i=first;i<word.length;i++){
@@ -410,7 +411,7 @@ async function checkDeferredStickers() {
   assert.equal(await picker.isVisible(),false,'returning to the same word must not repeat its sticker offer');
   await act(p,'discover');
   const nextWord=findNext(afterPick);
-  for(let i=0;i<nextWord.length;i++) await act(p,'next-sound');
+  for(let i=0;i<nextWord.length;i++) await nextLetter(p);
   await act(p,'reveal');
   await picker.getByRole('button',{name:'Star fountains'}).waitFor();
   assert.deepEqual((await saved(p)).show.picks,afterPick.show.picks,'the next choice waits for her to pick it');
@@ -437,7 +438,7 @@ async function checkPracticeHourglass() {
   }
   async function finishLesson() {
     const {word,i}=(await saved(p)).lesson;
-    for(let at=i;at<word.length;at++) await act(p,'next-sound');
+    for(let at=i;at<word.length;at++) await nextLetter(p);
     await act(p,'reveal');await p.locator('.found').waitFor();
   }
   await wakeAt(0);assert(await timer.isHidden());
@@ -728,8 +729,7 @@ async function checkWritingAlignment() {
         assert(layout.aligned && layout.savedInkAligned && layout.center<1 && layout.width>=120 && layout.height>=100 && !layout.overflow,
           word+'['+i+'] on '+width+'×'+height+' '+JSON.stringify(layout));
       }
-      await writeStroke(p);
-      await act(p,'next-sound');
+      await nextLetter(p);
       if(i+1<word.length) assert.equal(await p.locator('.pad-row .rest-writing path').count(),i+1);
     }
     await p.locator('#blend-track').waitFor();
@@ -771,13 +771,19 @@ async function checkWritingBack() {
   assert.equal(await p.locator('#inkpad .ink-lines path').count(),0);
   assert.deepEqual((await saved(p)).lesson.ink,[[],ink[1],[]]);
   assert(await p.locator('.rest-pad.has-ink .btn').evaluate(button=>button.getBoundingClientRect().top>=button.parentElement.querySelector('svg').getBoundingClientRect().bottom-1));
-  await act(p,'next-sound');await p.reload();
-  assert.deepEqual((await saved(p)).lesson.ink,[[],ink[1],[]]);
+  // Next waits for her letter. It shows how to write it instead of moving on.
+  await act(p,'next-sound');
+  assert.equal((await saved(p)).lesson.i,0);
+  await p.locator('#inkpad.demonstrate').waitFor();
+  await nextLetter(p);await p.reload();
+  const again=(await saved(p)).lesson.ink[0];
+  assert.equal(again.length,1);
+  assert.deepEqual((await saved(p)).lesson.ink,[again,ink[1],[]]);
   assert.equal(await p.locator('#inkpad .ink-lines path').count(),ink[1].length);
   await act(p,'next-sound');await writeStroke(p);await p.getByRole('button',{name:'Say my word!'}).click();
   await p.getByRole('button',{name:'Retry letter t'}).click();
   assert.equal((await saved(p)).lesson.i,2);
-  assert.deepEqual((await saved(p)).lesson.ink,[[],ink[1],[]]);
+  assert.deepEqual((await saved(p)).lesson.ink,[again,ink[1],[]]);
   await p.context().close();
 }
 async function checkLongLetter() {
@@ -919,7 +925,7 @@ async function checkSaveFooter() {
   });
   await act(p,'discover');
   assert(await quietSignIn.evaluate(b=>b.getBoundingClientRect().top>=innerHeight-1),'The quiet footer stays below the reading screen');
-  for(let i=0;i<3;i++) await act(p,'next-sound');
+  for(let i=0;i<3;i++) await nextLetter(p);
   await act(p,'reveal');
   await footer.getByText('Save your album and open it on any tablet.',{exact:true}).waitFor();
   assert.equal(await footer.getByRole('button').count(),1);
@@ -963,15 +969,15 @@ async function checkLandscapeRewards() {
     await p.setViewportSize({width,height});
     await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   }
-  await act(p,'next-sound');
+  await nextLetter(p);
   for(const [width,height] of [[1024,600],[1133,650],[1180,700],[1280,720],[844,390]]) {
     await resize(width,height);
     await fits(p.locator('#inkpad, [data-act="previous-sound"], [data-act="next-sound"]'));
   }
   await act(p,'previous-sound');
   await resize(1024,640);
-  for(let i=0;i<3;i++) await act(p,'next-sound');
-  await p.getByRole('button',{name:'Say my word!',exact:true}).click();
+  for(let i=0;i<3;i++) await nextLetter(p);
+  await writeStroke(p);await p.getByRole('button',{name:'Say my word!',exact:true}).click();
   await fits(p.locator('[data-act="reveal"]'));
   // Hold the artwork beyond the nominal show duration. The choice must wait for the actual end.
   let releaseArt;
@@ -1169,7 +1175,7 @@ async function checkReadingRevisions() {
   for(let i=0;i<4;i++) {
     assert.match(await p.locator('.activity-heading .kicker').innerText(),new RegExp('letter '+(i+1)+' of 4','i'));
     if(i===3) assert.match(await p.locator('.activity-heading p').innerText(),/Finish the a…e team/);
-    await act(p,'next-sound');
+    await nextLetter(p);
   }
   await act(p,'reveal');await act(p,'home');
   assert(await p.locator('.hero [data-act=start-round]').isVisible(),'a fresh discovery allows the next warm-up');
@@ -1228,7 +1234,7 @@ async function checkLittleBook() {
   for(const offered of [false,true]) {
     await act(p,'home');await act(p,'discover');
     const {word:target}=(await saved(p)).lesson;
-    for(let i=0;i<target.length;i++) await act(p,'next-sound');
+    for(let i=0;i<target.length;i++) await nextLetter(p);
     await act(p,'reveal');await p.locator('.found').waitFor();
     assert.equal(await p.locator('.found [data-act=book-new]').count(),offered?1:0);
   }
@@ -1241,6 +1247,100 @@ async function checkLittleBook() {
   await p.getByRole('button',{name:'Page before'}).click();
   await p.getByText('Page 1 of 2').waitFor();
   await p.context().close();
+}
+// Every word in the album has been read alone, so the rabbit can ask for it.
+function readAlone(words,options={}) {
+  const when=Date.now()-2*DAY, album=albumWith(words,{when,...options});
+  for(const w of words) recordRead(album,w,{},when+180000);
+  return album;
+}
+async function checkPackingByEar() {
+  const album=readAlone(EARLIER_FINDS), p=await openGame(album,'reduce',{viewport:{width:1024,height:680},hasTouch:true});
+  const tile=letters=>p.locator('.pack-tile:enabled[aria-label="'+letters+' tile"]').first(), full=p.locator('.pocket.full');
+  // The word is only ever spoken, so the page must not print it.
+  const asked=async()=>{
+    await p.waitForFunction(()=>window.played.at(-1)?.startsWith('/assets/audio/words/'));
+    const word=await p.evaluate(()=>window.played.at(-1).split('/').at(-1).split('.')[0]);
+    assert(!(await p.locator('main').innerHTML()).includes(word),'the page gives away '+word);
+    return word;
+  };
+  // A finished Memory round leads on to the satchel once a day.
+  await act(p,'review');await act(p,'start-round');
+  for(let n=0;n<4;n++) {
+    const word=await p.locator('.face-down .word-print').getAttribute('aria-label');
+    await act(p,'flip');await p.locator('[data-act=pick][data-word="'+word+'"]').click();await act(p,'next-card');
+  }
+  assert.equal(await p.locator('.round-done [data-act=start-round]').count(),0);
+  const before=await saved(p);
+  await p.evaluate(()=>{window.played.length=0;});
+  await act(p,'start-pack');
+
+  const first=await asked(), units=unitsOf(first).map(u=>u.letters);
+  const labels=await p.locator('.pack-tile').evaluateAll(tiles=>tiles.map(t=>t.getAttribute('aria-label').replace(' tile','')));
+  const extra=labels.find(l=>!units.includes(l));
+  for(const letters of [extra,...units.slice(1)]) await tile(letters).click();
+  await p.locator('.pack-message').getByText(/packed/).waitFor();
+  await p.waitForFunction(n=>document.querySelectorAll('.pocket.full').length===n,units.length-1);
+  let now=await saved(p);
+  assert.deepEqual({...now.packs[first],at:0},{tries:1,right:0,at:0,built:[extra,...units.slice(1)].join(' ')});
+  assert.equal(now.stars,before.stars);
+  await p.waitForFunction(w=>window.played.at(-1)?.startsWith('/assets/audio/words/'+w+'.'),first);
+  await tile(units[0]).click();
+  await p.getByRole('heading',{name:'You packed it!'}).waitFor();
+  await picture(p,first,'.pack-found');
+  now=await saved(p);
+  assert.equal(now.stars,before.stars+1,'mending it earns one star');
+  assert.equal(now.packs[first].tries,1,'only her first try is kept');
+  assert.deepEqual([now.cards,now.sounds],[before.cards,before.sounds],'Memory is left alone');
+
+  for(let n=1;n<3;n++) {
+    await p.evaluate(()=>{window.played.length=0;});
+    await act(p,'pack-next');
+    const word=await asked(), sounds=unitsOf(word).map(u=>u.letters);
+    if(n===1) {
+      await tile(sounds[1]).click();assert.equal(await full.count(),1);
+      await full.first().click();assert.equal(await full.count(),0,'a tile can come back out');
+    }
+    for(const letters of sounds) await tile(letters).click();
+    await p.getByRole('heading',{name:'You packed it!'}).waitFor();
+    assert.equal((await saved(p)).packs[word].right,1);
+  }
+  await act(p,'pack-next');
+  await p.getByRole('heading',{name:/satchel is full/}).waitFor();
+  now=await saved(p);
+  assert.equal(now.stars,before.stars+5);assert.equal(now.show.tasks,before.show.tasks+1);
+  assert.match(await p.locator('.round-done').innerText(),/3 words and earned 5 stars/);
+  await act(p,'parents');
+  await p.locator('summary',{hasText:'packed by ear (3)'}).click();
+  assert.match(await p.locator('#dialog').innerText(),new RegExp(first+'[\\s\\S]*last time she packed '+now.packs[first].built));
+  await p.reload();
+  await p.locator('.review-intro').waitFor();
+  await p.context().close();
+
+  // The longest words must still fit, with every tile on screen and easy to tap.
+  const long='stamp stump plant splash shrimp crust branch string helmet magnet planet pencil cactus'.split(' ');
+  const packed=readAlone(long,{open:15});
+  packed.packs=Object.fromEntries(['cat','hat','mat','dog','log','sun','pig','hen','pen','cup'].map(w=>[w,{tries:1,right:1,at:Date.now()}]));
+  for(const w of Object.keys(packed.packs)) packed.cards[w]={...packed.cards.stamp,firstMatch:0,lastRead:'hint',ink:[...w].map(()=>[])};
+  const q=await openGame(packed,'reduce',{hasTouch:true});
+  await act(q,'review');await act(q,'start-pack');
+  for(const [width,height] of [[1024,680],[1180,820],[744,1133],[820,1180],[390,740],[360,640],[844,390],[667,375]]) {
+    await q.setViewportSize({width,height});
+    await q.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    const sizes=await q.evaluate(()=>{
+      const box=s=>[...document.querySelectorAll(s)].map(el=>el.getBoundingClientRect()), card=document.querySelector('.pack-page').getBoundingClientRect();
+      return {tiles:box('.pack-tile').map(b=>[b.width,b.height,b.bottom]),pockets:box('.pocket').map(b=>b.width),
+        outside:box('.pack-page button,.satchel,.pack-rabbit').filter(b=>b.left<card.left || b.right>card.right).length,
+        wide:document.documentElement.scrollWidth-innerWidth};
+    });
+    const label=width+'×'+height+' '+JSON.stringify(sizes);
+    assert(sizes.pockets.length>4 && sizes.pockets.every(w=>w>=34),label);
+    assert(sizes.tiles.every(([w,h])=>Math.min(w,h)>=44),label);
+    assert(Math.max(...sizes.tiles.map(t=>t[2]))<=height,label);
+    assert(!sizes.outside && sizes.wide<=0,label);
+  }
+  await q.context().close();
+  console.log('Pack a word passed the spoken word, mending, taking tiles out, stars, saving, the round link and long words on eight screens.');
 }
 async function checkPocketTrail() {
   const finalStage=STAGES.at(-1);
@@ -1466,7 +1566,7 @@ async function checkGraduation() {
 const checks={
   picnic:checkPicnic, adventures:checkReadingAdventures, revisions:checkReadingRevisions, alignment:checkWritingAlignment,
   updates:checkHomeScreenUpdates, trail:checkPocketTrail, hourglass:checkPracticeHourglass, tablet:checkTabletActivitySpace,
-  narration:checkNarration, book:checkLittleBook, deferred:checkDeferredStickers, back:checkWritingBack, long:checkLongLetter,
+  narration:checkNarration, book:checkLittleBook, packing:checkPackingByEar, deferred:checkDeferredStickers, back:checkWritingBack, long:checkLongLetter,
   laptop:checkLaptopReward, footer:checkSaveFooter, celebration:checkCelebrationSize, mixed:checkMixedMeadow,
   landscape:checkLandscapeRewards, first:checkFirstVisit, graduation:checkGraduation, music:checkRewardMusic
 };

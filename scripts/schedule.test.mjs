@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {STAGES,DAY,newProfile,normalise,startLesson,collect,dueWords,reviewQueue,pictureChoices,recordRead,readAgain} from '../dist/game.js';
+import {STAGES,DAY,newProfile,normalise,startLesson,collect,letterReady,dueWords,reviewQueue,pictureChoices,recordRead,readAgain,soundsOf} from '../dist/game.js';
 const WORDS=STAGES[0].entries.map(e=>e.word);
 // Checks for the memory schedule in dist/game.js. They use words from the first collection,
 // so they need updating if those words change.
@@ -72,12 +72,45 @@ test('a sound that is not due keeps its date', () => {
   assert.deepEqual(dueWords(p,now+MIN),[]);
 });
 
+test('a new word needs a mark on each letter, and a word she has keeps the letters she wrote', () => {
+  const p=newProfile();
+  assert.equal(letterReady(p),false);
+  startLesson(p,'cat');
+  assert.equal(letterReady(p),false,'an empty pad');
+  p.lesson.ink[0]=[[[60,60]]];
+  assert.equal(letterReady(p),false,'a stray tap');
+  p.lesson.ink[0]=[[[60,60],[61,75]]];
+  assert.equal(letterReady(p),true);
+  p.lesson.i=1;
+  assert.equal(letterReady(p),false,'the next letter starts empty');
+  p.lesson.i=3;
+  assert.equal(letterReady(p),true,'every letter is behind her');
+  collect(p,START);startLesson(p,'cat');
+  assert.equal(letterReady(p),true,'a rewrite can leave a letter alone');
+});
+
+test('one wrong picture never sets back more than one sound', () => {
+  const p=newProfile(), now=START+DAY;
+  for(const s of STAGES) for(const e of s.entries) {p.badges=p.badges.map(()=>1);find(p,e.word,START);}
+  for(const c in p.sounds) Object.assign(p.sounds[c],{box:3,right:5});
+  p.sounds.sh.box=1;
+  recordRead(p,'splash',{picked:'sock'},now);
+  assert.deepEqual(soundsOf('splash').filter(c=>p.sounds[c].box===0),['sh'],'the sound she has practised least');
+  assert.equal(p.cards.splash.due,now+2*MIN,'the word itself still comes back');
+  recordRead(p,'ship',{picked:'sheep'},now);
+  assert.equal(p.sounds.i.box,0,'when one sound differs, that is the one');
+  assert.equal(p.sounds.p.box,3);
+});
+
 test('a wrong picture marks only the sounds that differ', () => {
   const p=album(['cat','hat','mat','cup']), now=START+DAY+10*MIN;
   const c={...p.sounds.c};
   assert.equal(recordRead(p,'cat',{picked:'cup'},now),false);
   assert.deepEqual(p.sounds.c,c);
-  for(const s of 'at') assert.deepEqual(p.sounds[s],{box:0,due:now+2*MIN,right:p.sounds[s].right,hinted:0,wrong:1,seen:now});
+  // Cat, hat and mat gave her three goes at a and t. With nothing to choose between them, the first one goes back.
+  const t={...p.sounds.t};
+  assert.deepEqual(p.sounds.a,{box:0,due:now+2*MIN,right:p.sounds.a.right,hinted:0,wrong:1,seen:now});
+  assert.deepEqual([t.box,t.wrong],[1,0]);
   assert.equal(p.cards.cat.due,now+2*MIN);
   assert.equal(p.cards.cat.assisted,true);assert.equal(p.cards.cat.lastRead,'retry');
 });
@@ -124,6 +157,31 @@ test('a round deals at most four cards, and a practice round when nothing is due
   for(const w of WORDS) recordRead(p,w,{},START+3*MIN+WORDS.indexOf(w));
   assert.deepEqual(dueWords(p,START+4*MIN),[]);
   assert.deepEqual(reviewQueue(p,START+4*MIN),WORDS.slice(0,4),'the words read longest ago');
+});
+
+test('a warm-up mixes a word she knows, a slip, different sounds and the longest wait', () => {
+  const p=album(['cat','hat','mat','dog','log','sun','pig','bug']), now=START+DAY+10*MIN;
+  for(const c in p.cards) p.cards[c].due=0;
+  for(const c of soundsOf('sun')) p.sounds[c].box=4;
+  recordRead(p,'bug',{picked:'cup'},now-5*MIN);
+  // Everything is waiting, with the three rhyming words at the front.
+  ['cat','hat','mat','dog','log','sun','pig','bug'].forEach((w,i)=>{p.cards[w].due=now-DAY+i;});
+  assert.deepEqual(dueWords(p,now).slice(0,3),['cat','hat','mat']);
+  const round=reviewQueue(p,now);
+  assert.equal(round[0],'sun','it opens with the word she knows best');
+  assert.equal(round[1],'bug','then her latest slip');
+  assert.equal(round.at(-1),'cat','the longest wait is always dealt');
+  assert.equal(round.filter(w=>w.endsWith('at')).length,1,'no run of rhymes');
+  assert.equal(new Set(round).size,4);
+});
+
+test('no waiting word is passed over for good', () => {
+  const p=newProfile();
+  for(const w of WORDS) find(p,w,START);
+  const waiting=new Set(WORDS);
+  let now=START+3*MIN;
+  for(let rounds=0;waiting.size && rounds<WORDS.length;rounds++) for(const w of reviewQueue(p,now)) {recordRead(p,w,{},now+=MIN);waiting.delete(w);}
+  assert.equal(waiting.size,0);
 });
 
 test('the other pictures are look-alikes and the answer moves', () => {

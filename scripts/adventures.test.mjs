@@ -201,6 +201,18 @@ test('stories open from the second word, then keep arriving all the way through 
   assert.deepEqual(readableBooks(early).map(b=>b.id),['cat']);
 });
 
+test('spotting one word in a story is not enough to answer its question',()=>{
+  const asked=books.flatMap(b=>b.pages).filter(page=>page.ask), nouns=page=>storyWords(page.line).filter(w=>page.choices.includes(w));
+  const named=asked.filter(page=>nouns(page).length>1);
+  assert.ok(named.length>=asked.length*.75,`${named.length} of ${asked.length} sentences name a wrong picture too`);
+  const first=named.filter(page=>nouns(page)[0]===page.answer).length;
+  assert.ok(first>named.length*.3 && first<named.length*.7,`the first picture named is right in ${first} of ${named.length}`);
+  // The question alone must not rule out both of the wrong pictures.
+  for(const page of asked) assert.ok(page.choices.some(w=>w!==page.answer && !storyWords(page.ask).includes(w)),page.line);
+  const place=[0,1,2].map(i=>asked.filter(page=>page.choices[i]===page.answer).length);
+  assert.ok(Math.min(...place)>=asked.length*.2,`the right picture sits in every place: ${place}`);
+});
+
 test('a book always has a valid picture answer and keeps both page marks across reloads',()=>{
   const p=newProfile();
   for(let w;(w=findNext(p));) discover(p,w);
@@ -209,7 +221,7 @@ test('a book always has a valid picture answer and keeps both page marks across 
     assert.equal(nextStory(p),b);
     for(const [i,page] of b.pages.entries()) {
       if(page.ask) {
-        assert.equal(new Set(page.choices).size,2);
+        assert.equal(new Set(page.choices).size,3);
         assert.ok(page.choices.includes(page.answer));
         assert.ok(page.choices.every(w=>WORDS.includes(w)));
         assert.ok(page.picture.art.every(([w])=>WORDS.includes(w)));

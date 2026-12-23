@@ -231,3 +231,83 @@ main.wrap:has(.letter-game,.story-reader,.bookshelf) {padding-block:clamp(8px,2d
   .kit-grid:has(.story-kit):has(.book-kit) .story-kit {grid-column:auto}
   .kit-grid:has(.book-kit):not(:has(.story-kit)) .book-kit {grid-column:1/-1;min-height:95px}
 }
+
+/* Pack a word: one pocket in the rabbit's satchel for each sound. */
+.pack-page {text-align:center}
+.pack-page .kicker {justify-content:center}
+.pack-page h1 {margin-top:8px}
+.pack-desk {display:flex;align-items:flex-end;justify-content:center;gap:clamp(6px,1.6vw,22px);margin-top:clamp(10px,2.4dvh,26px)}
+.pack-rabbit {position:relative;flex:none;height:clamp(112px,26dvh,236px);aspect-ratio:.72}
+.pack-rabbit:has(.pack-hear) {margin-left:32px}
+.pack-rabbit img {width:100%;height:100%;object-fit:contain;object-position:bottom}
+.pack-hear {position:absolute;top:0;right:calc(100% - 26px);width:58px;height:58px;background:var(--gold);border-color:#b59750;box-shadow:0 3px 0 #b5975080}
+.satchel {
+  --pocket:clamp(48px,min(calc((100vw - 200px)/var(--pockets)),13dvh),104px);
+  position:relative;min-width:0;padding:clamp(24px,5dvh,42px) clamp(10px,1.8vw,22px) clamp(14px,2.6dvh,24px);
+  background:linear-gradient(#bd8650,#a56d3b);border:2px solid #744a26;border-radius:16px 16px 30px 30px;
+  box-shadow:inset 0 0 0 5px #bd8650,inset 0 0 0 6px #e4bf8a80,0 4px 0 #5b3a1f40;
+}
+.satchel-strap {position:absolute;left:16%;right:16%;bottom:100%;height:clamp(16px,4dvh,34px);border:9px solid #8d5c31;border-bottom:0;border-radius:50% 50% 0 0/100% 100% 0 0}
+.satchel-buckle {position:absolute;left:50%;top:7px;width:28px;height:15px;transform:translateX(-50%);border:3px solid #eccd82;border-radius:4px;box-shadow:0 1px 1px #5b3a1f80}
+.pockets {display:flex;justify-content:center;gap:clamp(4px,.9vw,11px)}
+.pocket {
+  display:grid;place-items:center;width:var(--pocket);height:calc(var(--pocket)*1.18);padding:0;
+  background:#f5e3bd;border:2px dashed #987047;border-radius:10px;box-shadow:inset 0 4px 5px #6d472233;
+}
+.pocket.now {background:#fff6d9;border-color:#5b3a1f}
+.pocket.full {background:#fffdf5;border:1px solid #b3a07c;box-shadow:0 3px 0 #75532d66}
+.pocket.right {background:#f3f8e8}
+.pocket.sounding {background:var(--deep);color:var(--card)}
+.pack-letters {display:flex;align-items:center;justify-content:center;width:100%;height:78%}
+.pack-letters .letter-form {flex:0 1 auto;width:auto;height:100%;min-width:0;max-width:78%;margin-inline:-3%}
+.pack-page :is(.pocket,.pack-tile):disabled {opacity:1}
+.pack-found {flex:none;display:grid;place-items:center;align-self:center;width:clamp(92px,19dvh,170px);aspect-ratio:1}
+.pack-found.waiting {color:#b7a983;border:2px dashed #cfc49e;border-radius:9px}
+.pack-found .stamp-face {width:clamp(74px,15dvh,140px)}
+.pack-message .icon {margin-inline:3px;color:#90702c;fill:var(--gold)}
+.pack-message {min-height:1.5em;margin:clamp(10px,2dvh,20px) auto clamp(8px,1.6dvh,16px);font-size:clamp(16px,1.7vw,20px);font-weight:800}
+.pack-tiles {display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(8px,1.3vw,16px)}
+.pack-tile {
+  width:clamp(58px,10vw,96px);height:clamp(66px,12dvh,112px);padding:0;color:var(--ink);
+  background:#fffdf5;border:1px solid #b3a07c;border-radius:10px;box-shadow:0 4px 0 #c9b88f;
+}
+.pack-tile:hover {background:#f8edcd}
+.pack-tile[data-used] {visibility:hidden}
+.pack-page .actions {margin-top:clamp(16px,3dvh,30px)}
+@media(max-width:590px) and (orientation:portrait) {
+  .pack-desk {flex-wrap:wrap}
+  .pack-rabbit {height:118px}
+  .satchel {--pocket:clamp(42px,min(calc((100vw - 90px)/var(--pockets)),21vw),92px)}
+}
+@media(max-width:860px) and (orientation:portrait) {
+  .pack-found.waiting {display:none}
+  .pack-found {width:min(24vw,132px)}
+  .pack-found .stamp-face {width:min(19vw,108px)}
+}
+@media(max-width:590px) and (max-height:720px) and (orientation:portrait) {
+  .pack-page h1 {font-size:26px}
+  .pack-rabbit {height:86px}
+  .pack-hear {width:48px;height:48px}
+  .pack-tile {width:48px;height:58px}
+}
+@media(max-height:520px) and (orientation:landscape) {
+  .pack-page {padding-block:8px 12px}
+  .pack-page .kicker {display:none}
+  .pack-page h1 {margin:0;font-size:25px}
+  .pack-desk {margin-top:14px}
+  .pack-rabbit {height:92px}
+  .pack-hear {width:48px;height:48px}
+  .satchel {--pocket:clamp(38px,min(calc((100vw - 330px)/var(--pockets)),15dvh),62px);padding:20px 12px 10px}
+  .satchel-strap {height:12px;border-width:6px}
+  .satchel-buckle {top:4px;height:12px}
+  .pack-found {width:86px}.pack-found .stamp-face {width:62px}
+  .pack-message {margin:6px auto 5px;font-size:15px}
+  .pack-tile {width:clamp(46px,8vw,70px);height:clamp(50px,15dvh,64px)}
+  .pack-page .actions {margin-top:6px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .pocket.full {animation:pack-drop .2s ease-out}
+  .pocket.now {animation:pack-wait 1.6s ease-in-out infinite}
+  @keyframes pack-drop {from {transform:translateY(-14px)}}
+  @keyframes pack-wait {50% {background:#f5e3bd}}
+}

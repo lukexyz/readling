@@ -22,6 +22,14 @@ Each word needs a picture in `dist/assets/words/<word>.webp`, a whole word and a
 
 The 47 isolated sounds stay separate. To rebuild the later classroom extracts, use `python scripts/prepare-word-media.py --audio` with Python 3.11+, NumPy, PocketSphinx and FFmpeg. The optional `--sources` flag also prepares older artwork with Pillow. See [the media credits](dist/assets/audio/CREDITS.txt) for the original sources.
 
+## Writing a new word
+
+Each letter of a new word needs a mark before she can move on. Any line counts, however wobbly. If she taps **Next** on an empty pad, the game shows how the letter is written. When she rewrites a word she already has, she can leave letters as they were.
+
+## Tiny Stories
+
+Each question has three pictures. One is usually something else from the same sentence, and one was never there, so spotting a single word is not enough. Set them in `dist/early-stories.js`.
+
 ## Her little book
 
 After every second find or finished memory round she can add a page to her own book. She writes one common word, such as *can* or *the*, then reads three of her finds and picks one for each gap. The picture shows whatever she chose, and the page keeps her handwriting. Pages take turns with stickers and carry on after the stickers run out.
@@ -31,6 +39,14 @@ After every second find or finished memory round she can add a page to her own b
 ## Memory stars
 
 Reading a card by herself on the first try earns two stars. With a hint it earns one. A wrong picture earns none, and that card comes back once at the end of the round for one star. The schedule keeps her first answer.
+
+A wrong picture sets back one sound. When the two words differ in several places, that is the sound she has practised least, because one tap cannot show which part she mixed up. A round of four opens with a word she knows well. Then come her latest slip, a word that sounds different from the others and the card that has waited longest.
+
+## Pack a word
+
+The rabbit says a word she has already read by herself, and she builds it in its satchel, with one pocket for each sound. The page never shows the word. Two extra tiles come from sounds in her album. If she packs *chip* for *ship*, she hears *chip* and sees its picture, then only the wrong tile hops out. A first try with every sound in place earns two stars, and a word she mends earns one. It opens from the Memory page once she has read three suitable words by herself, and the first finished Memory round each day leads on to it.
+
+`dist/pack-word.js` picks the words and tiles, and `dist/pack-page.js` draws the satchel. Words start at three sounds and grow to four after four good first tries, then up to six after ten. No extra tile sounds like one she needs, so there is one right answer. Her latest first try at each word is saved as `packs`, apart from her Memory schedule, and listed in **Grown-ups**. It uses the recordings the game already has. Split spellings such as **a_e** in *cake* are left out.
 
 ## Recording and checking the game
 
@@ -56,7 +72,7 @@ Keep the key outside the repository. You can also set `ELEVENLABS_API_KEY` local
 
 ## Her celebration show
 
-Each new find and each finished memory round ends with a show that she builds herself. When she earns a choice, she can pick a sticker. In **My word album → My Stickers**, she can tap any sticker she has picked to replay it, including earlier levels. `MUSINGS.md` explains why the show works the way it does.
+Each new find, finished memory round and packed satchel ends with a show that she builds herself. When she earns a choice, she can pick a sticker. In **My word album → My Stickers**, she can tap any sticker she has picked to replay it, including earlier levels. `MUSINGS.md` explains why the show works the way it does.
 
 - `dist/game.js` holds the list of things she can add, in the order they are offered, as `SHOW`. It also decides when a choice is due and which two things are offered. Her show is saved in her album as `show`, and two tablets keep everything added on either.
 - `dist/finale.js` plays her letters, the celebration acts and her stars. When she earns a stage badge, it pins the badge in the meadow. It also draws the small previews on the choices.

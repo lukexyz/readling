@@ -5,6 +5,7 @@ import {prismByFamily,prismShots} from './prism.js';
 import {STAGES, ENTRIES, WORDS, TALES, CLASS_SOUNDS, unitsOf, soundsOf} from './catalogue.js';
 import {SOUNDS} from './phonics.js';
 import {mergeBook, newBook, readBook} from './my-book.js';
+import {mergePack, readPack} from './pack-word.js';
 import {mergeLetter, nextDiscovery, owedStory, readLetter, readableBooks} from './adventures.js';
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
@@ -57,7 +58,7 @@ function inkForWord(raw, word) {
   });
 }
 function newProfile() {
-  return {version:1, cards:{}, sounds:{}, letters:{}, stories:{}, badges:STAGES.map((_,i)=>i?0:1), stars:0, lesson:null, scene:[], show:{picks:[],tasks:0}, book:newBook(),
+  return {version:1, cards:{}, sounds:{}, letters:{}, packs:{}, stories:{}, badges:STAGES.map((_,i)=>i?0:1), stars:0, lesson:null, scene:[], show:{picks:[],tasks:0}, book:newBook(),
     settings:{voice:true, sparkles:true, fanfare:true, memoryFirst:true, sounds:[...CLASS_SOUNDS]}};
 }
 function normalise(raw) {
@@ -78,6 +79,8 @@ function normalise(raw) {
       ...(['independent','hint','retry'].includes(card.lastRead)?{lastRead:card.lastRead}:{}),
       assisted:!!card.assisted, ink:inkForWord(card.ink,word)
     };
+    const pack=readPack(raw.packs?.[word]);
+    if(pack) p.packs[word]=pack;
     for (const c of soundsOf(word)) {
       const s=tracked && raw.sounds[c], old=p.sounds[c], due=num(card.due,now);
       if (s && typeof s==='object') {
@@ -209,6 +212,16 @@ function startLesson(p,word) {
   p.lesson={word,i:0,ink:[...word].map(()=>[]),help:false};
   return true;
 }
+// A real mark on the pad, not a stray tap: some line has to travel a little.
+const isWritten=lines=>lines.some(line=>[0,1].some(axis=>{
+  const along=line.map(point=>point[axis]);
+  return Math.max(...along)-Math.min(...along)>=10;
+}));
+// A new word needs a mark on each letter. A word she already has can keep the letters she wrote before.
+function letterReady(p) {
+  const l=p.lesson;
+  return !!l && (!!p.cards[l.word] || l.i>=l.word.length || isWritten(l.ink[l.i]));
+}
 function collect(p, now=Date.now()) {
   const l=p.lesson;
   if(!l || l.i!==l.word.length || !isWord(l.word)) return null;
@@ -264,9 +277,26 @@ function dueWords(p, now=Date.now()) {
   }
   return queue;
 }
+// A round starts with a word she knows well. Then come her latest slip, a word that sounds different
+// from the others and the card that has waited longest.
+function mixRound(p, due) {
+  const [oldest,...left]=due, picks=[oldest];
+  const shared=w=>{const heard=new Set(picks.flatMap(soundsOf)), own=soundsOf(w);return own.filter(c=>heard.has(c)).length/own.length;};
+  const sure=w=>Math.min(...soundsOf(w).map(c=>p.sounds[c]?.box ?? 0));
+  const take=(list,...ranks)=>{
+    const word=list.sort((a,b)=>ranks.map(rank=>rank(a)-rank(b)).find(Boolean) || 0)[0];
+    if(word) {picks.push(word);left.splice(left.indexOf(word),1);}
+    return word;
+  };
+  const slip=take(left.filter(w=>['retry','hint'].includes(p.cards[w].lastRead)),w=>-p.cards[w].reviewed);
+  const easy=take(left.filter(w=>p.cards[w].lastRead==='independent'),w=>-sure(w),shared);
+  while(picks.length<4) take([...left],shared);
+  return [easy,slip,...picks.filter(w=>![easy,slip,oldest].includes(w)),oldest].filter(Boolean);
+}
 function reviewQueue(p, now=Date.now()) {
   const due=dueWords(p,now);
-  if(due.length) return due.slice(0,4);
+  if(due.length>4) return mixRound(p,due);
+  if(due.length) return due;
   const found=WORDS.filter(w=>p.cards[w]);
   return found.length<2?[]:found.sort((a,b)=>p.cards[a].reviewed-p.cards[b].reviewed).slice(0,4);
 }
@@ -296,11 +326,17 @@ function missedSounds(a,b) {
   }
   return missed;
 }
+// One tap shows that she mixed up two words, not which sound did it. When several sounds differ,
+// only the one she has practised least goes back.
+function mixedUp(p, units, picked) {
+  const missed=missedSounds(units,soundsOf(picked)).filter(c=>p.sounds[c]).reverse();
+  return missed.sort((a,b)=>p.sounds[a].box-p.sounds[b].box || p.sounds[a].right-p.sounds[b].right).slice(0,1);
+}
 function recordRead(p, word, {picked=word, asked=[], heard=false}={}, now=Date.now()) {
   const card=p.cards[word];
   if(!card) return false;
   const units=soundsOf(word), hints=typeof asked==='string'?[asked]:asked;
-  const missed=new Set(missedSounds(units,soundsOf(picked)));
+  const missed=new Set(mixedUp(p,units,picked));
   const helped=new Set(hints.filter(c=>units.includes(c)));
   const unaided=picked===word && !helped.size && !heard;
   for(const c of new Set(units)) {
@@ -359,6 +395,7 @@ function mergeAlbum(p, other) {
     if(other.letters[w]) p.letters[w]=mergeLetter(p.letters[w],other.letters[w]);
     const theirs=other.cards[w], ours=p.cards[w];
     if(!theirs) continue;
+    if(other.packs[w]) p.packs[w]=mergePack(p.packs[w],other.packs[w]);
     if(!ours || Math.max(theirs.found,theirs.reviewed)>Math.max(ours.found,ours.reviewed)) p.cards[w]={...theirs};
     const first=Math.min(ours?.firstMatch || Infinity,theirs.firstMatch || Infinity);
     if(Number.isFinite(first)) p.cards[w].firstMatch=first;
@@ -410,4 +447,4 @@ function pathData(points) {
   const path='M'+points.map(p=>p.join(' ')).join(' L');
   return points.length===1?path+' l0.05 0':path;
 }
-export {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, answerLetter, dueWords, reviewQueue, pictureChoices, recordRead, starsFor, readAgain, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData};
+export {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, letterReady, collect, answerLetter, dueWords, reviewQueue, pictureChoices, recordRead, starsFor, readAgain, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData};

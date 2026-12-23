@@ -7,12 +7,14 @@ import {mountCelebrationCards} from './celebration-cards.js';
 import {playRecording, recording, VOICE_REVISION} from './voice-lines.js';
 import {question, retry, storyRetry, storyKeyFor} from './story-lines.js';
 import {SOUNDS,displaySound} from './phonics.js';
-import {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, BADGES_PER_STAGE, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, collect, answerLetter, dueWords, reviewQueue, pictureChoices, recordRead, starsFor, readAgain, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData} from './game.js';
+import {WORDS, TALES, STAGES, ENTRIES, unitsOf, soundsOf, ALPHABET, CLASS_SOUNDS, KEY, DAY, SHOW, SHOW_GROUPS, BADGES_PER_STAGE, clamp, newProfile, normalise, stageProgress, availableWords, findNext, getLevel, startLesson, letterReady, collect, answerLetter, dueWords, reviewQueue, pictureChoices, recordRead, starsFor, readAgain, finishTask, showChoices, showDue, addToShow, mergeAlbum, packAlbum, swapPairs, pathData} from './game.js';
 import {bookmark, nextStory, openLetter, planLetter, readingDay, readableBooks, setReadAloud, storyWords} from './adventures.js';
 import {bookshelf, letterPage, letterProgress, plate, storySpread} from './storybook.js';
 import {cloud} from './cloud.js';
 import {addPage, frameOf, nextPage, pageDue, sentenceParts} from './my-book.js';
 import {bookPage, fillPage, writePage} from './book-pages.js';
+import {canPack, mendPack, packRound, packTray, recordPack, wordFrom, wrongPockets} from './pack-word.js';
+import {packPage, packProgress} from './pack-page.js';
 const $ = (selector, root=document)=>root.querySelector(selector);
 const main=$('#main');
 const dialog=$('#dialog');
@@ -44,6 +46,7 @@ const warmupKey='readling.warmup-finds';
 let warmupFinds=null;
 try {warmupFinds=sessionStorage.getItem(warmupKey);} catch { /* A round can still finish in memory. */ }
 let swap=null;
+let pack=null;
 let chosenSticker=null;
 let lastRoute='';
 let lastFocus=null;
@@ -197,7 +200,7 @@ function eligibleLesson() {
 }
 function isReadingWord() {
   return view==='learn' || view==='letter' || (view==='round' && round.i<round.words.length && !round.solved) ||
-    (view==='swap' && !swap?.solved);
+    (view==='swap' && !swap?.solved) || (view==='pack' && !!pack.word && !pack.solved);
 }
 function primaryAction() {
   // Cards that are due come before a new word. One finished round is enough until her next find.
@@ -270,6 +273,7 @@ function render({offerSticker=false}={}) {
   if (view==='found' && (!WORDS.includes(arg) || !profile.cards[arg])) view='album';
   if ((view==='scene' && count()<3) || (view==='swap' && !swapPairs(profile).length)) view='album';
   if (view==='round' && !round) view='review';
+  if (view==='pack' && !pack) view='review';
   if(view==='letter') {
     const letter=profile.letters[arg];
     const allowed=new Set(availableWords(profile));
@@ -286,12 +290,12 @@ function render({offerSticker=false}={}) {
     }
   }
   if(view!=='story') story=null;
-  if(!['home','learn','found','album','stickers','review','round','scene','swap','letter','stories','story','book'].includes(view)) view='home';
+  if(!['home','learn','found','album','stickers','review','round','scene','swap','pack','letter','stories','story','book'].includes(view)) view='home';
   if (view==='learn' && lastRoute!=='learn') shelfOpen=!compactShelf.matches;
   lastRoute=view;
   drawHeader(); drawShelf();
   const pages={home:homePage,learn:lessonPage,found:()=>foundPage(arg),album:albumPage,stickers:stickersPage,
-    review:reviewPage,round:roundPage,scene:scenePage,swap:swapPage,
+    review:reviewPage,round:roundPage,scene:scenePage,swap:swapPage,pack:packWordPage,
     letter:()=>back()+letterPage(wordPrint(arg),profile.letters[arg],letterTurned),
     stories:()=>back()+bookshelf(profile), book:littleBook,
     story:()=>back('stories','Tiny stories')+storySpread(story.book,story,
@@ -314,14 +318,14 @@ function render({offerSticker=false}={}) {
     });
   }
   const pageTitle={learn:'Sound & write',found:'Word found',album:'My word album',stickers:'My Stickers',review:'Memory game',
-    round:'Memory game',scene:'Story clearing',swap:'Sound swap',letter:'Meadow post',stories:'Tiny stories',book:'My little book',story:story?.book.title}[view];
+    round:'Memory game',scene:'Story clearing',swap:'Sound swap',pack:'Pack a word',letter:'Meadow post',stories:'Tiny stories',book:'My little book',story:story?.book.title}[view];
   document.title=pageTitle ? pageTitle+' · Readling' : 'Readling · The Word Woods';
   applyUpdateAtMenu();
 }
 function drawHeader() {
   const timerFocused=document.activeElement===practice.button;
   const tabs=[['home','compass','Play'],['album','album','My Album'],['review','memory','Memory']];
-  const active=['round','review','swap'].includes(view)?'review':['album','scene','stickers','stories','story','book'].includes(view)?'album':'home';
+  const active=['round','review','swap','pack'].includes(view)?'review':['album','scene','stickers','stories','story','book'].includes(view)?'album':'home';
   $('#masthead').innerHTML=`<div class="wrap mast-row">
     <button class="brand" data-act="home" aria-label="Readling, back to the woods"><img src="./assets/readling.svg" width="40" height="40" alt=""><span>Readling</span></button>
     <nav class="tabs" aria-label="Game pages">${tabs.map(([route,sym,text])=>`<button class="tab ${active===route?'selected':''}" ${active===route?'aria-current="page"':''} data-act="${route}">${icon(sym,18)}<span>${text}</span></button>`).join('')}</nav>
@@ -581,6 +585,7 @@ function reviewPage() {
       ${n>1?`<div class="round-meta">${icon('repeat',16)} ${familiarWords(deal)} this round</div>`:''}
       ${n>1?action('Play a round','start-round','play'):action(next==='parents'?'Choose class sounds':n?'Next word!':'Find my first word',next,'play')}
     </section>
+    ${canPack(profile)?`<button class="mode-row" data-act="start-pack">${icon('ear',26)}<span><strong>Pack a word</strong><small>Hear a word and build it from its sounds.</small></span>${icon('arrow',21)}</button>`:''}
     ${pairs.length?`<button class="mode-row" data-act="start-swap">${icon('pen',26)}<span><strong>Sound swap</strong><small>Change one sound to make a new word.</small></span>${icon('arrow',21)}</button>`:''}`;
 }
 // A card she missed comes back once at the end. `dealt` counts the cards before any came back.
@@ -605,7 +610,7 @@ function roundPage() {
     ${show?'':icon('star',56)}${rewardHeading('Round complete!')}<p>You revisited ${dealt.length} ${dealt.length===1?'word':'words'} and earned ${round.earned} ${round.earned===1?'star':'stars'}.</p>
     ${show?`<div class="show-stage">${rewardMeadow()}<div class="reveal-art">${dealt.map((w,i)=>stamp(wordImage(w),'',starMarkers(i))).join('')}</div></div>`:
       `<div class="mini-cards">${dealt.map(w=>wordImage(w)).join('')}</div>`}
-    <div class="actions centre">${book?storyButton(book,page?'secondary':'primary'):page?'':action('Back to the woods','home','home','secondary')}${page?bookButton():''}${action('Play again','start-round','repeat',onward||page?'secondary':'primary')}
+    <div class="actions centre">${book?storyButton(book,page?'secondary':'primary'):page?'':action('Back to the woods','home','home','secondary')}${page?bookButton():''}${packOffered()?action('Pack a word','start-pack','ear',onward||page?'secondary':'primary'):action('Play again','start-round','repeat',onward||page?'secondary':'primary')}
     ${onward?discoverButton(eligibleLesson()?'Continue my word':'Next word!','arrow',page?'secondary':'primary'):''}</div></section>`;
   }
   const w=round.words[round.i];
@@ -660,6 +665,61 @@ function newSwap() {
   }
   for(let j=options.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[options[j],options[k]]=[options[k],options[j]];}
   swap={a,b,i,options,solved:false};
+}
+// Once a day, a finished Memory round leads on to the rabbit's satchel.
+function packOffered() {
+  const latest=Math.max(0,...Object.values(profile.packs).map(p=>p.at));
+  return canPack(profile) && (!latest || readingDay(latest)!==readingDay(Date.now()));
+}
+function dealPack() {
+  const word=pack.words[pack.i], tiles=packTray(profile,word);
+  Object.assign(pack,{word,tiles,pockets:Array(soundsOf(word).length).fill(null),solved:false,reading:false,made:'',tries:0,stars:0,message:'Tap the sounds in order.'});
+  new Image().src='./assets/words/'+word+'.webp';
+}
+function packWordPage() {
+  const top=`<div class="page-top">${back('review','Back to memory')}`;
+  if(!pack.word) {
+    const show=profile.settings.sparkles, onward=primaryAction()==='discover';
+    return top+`${show && showDue(profile)?stickerButton():''}</div><section class="activity round-done ${show?'victory':''}">
+    ${show?'':icon('star',56)}${rewardHeading('The satchel is full!')}<p>You packed ${pack.words.length} ${pack.words.length===1?'word':'words'} and earned ${pack.earned} ${pack.earned===1?'star':'stars'}.</p>
+    ${show?`<div class="show-stage">${rewardMeadow()}<div class="reveal-art">${pack.words.map(w=>stamp(wordImage(w))).join('')}</div></div>`:
+      `<div class="mini-cards">${pack.words.map(w=>wordImage(w)).join('')}</div>`}
+    <div class="actions centre">${action('Pack more words','start-pack','repeat',onward?'secondary':'primary')}
+    ${onward?discoverButton(eligibleLesson()?'Continue my word':'Next word!'):action('Back to the woods','home','home','secondary')}</div></section>`;
+  }
+  return top+`<span class="level">${icon('ear',16)} Word ${pack.i+1} of ${pack.words.length}</span></div>
+    <section class="activity pack-page"><div class="kicker">${icon('ear',16)} Pack a word</div>
+    ${packPage(pack,w=>stamp(wordImage(w)))}
+    ${pack.solved?`<div class="actions centre">${action('Hear it','pack-hear','sound','secondary')}${action(pack.i+1<pack.words.length?'Next word':'Close the satchel','pack-next')}</div>`:''}</section>`;
+}
+// A full satchel is read back to her exactly as she packed it. Then the sounds that differ hop out.
+async function checkPack() {
+  const mine=pack, {word,tiles}=mine, built=mine.pockets.map(at=>tiles[at]), wrong=wrongPockets(word,built);
+  const here=()=>pack===mine && mine.word===word && view==='pack' && !dialog.open;
+  if(!mine.tries++) {
+    if(recordPack(profile,word,built)) mine.stars=2;
+  } else if(!wrong.length) {mendPack(profile);mine.stars=1;}
+  mine.earned+=mine.stars;mine.pending+=mine.stars;save();
+  if(!wrong.length) {
+    mine.solved=true;practice.wordRead();render();main.focus({preventScroll:true});announce(`You packed ${word}.`);playClip('words',word);
+    return;
+  }
+  const made=wordFrom(built);
+  mine.reading=true;mine.made=made;mine.message=made?`You packed <strong>${made}</strong>.`:'Listen to what you packed.';render();
+  if(made) await playClip('words',made);
+  else for(let i=0;i<built.length && here();i++) {
+    const pocket=main.querySelectorAll('.pocket')[i];
+    pocket?.classList.add('sounding');await playClip('letters',built[i].id);pocket?.classList.remove('sounding');
+  }
+  // Time to look at the word she made before it changes.
+  if(here()) await new Promise(done=>setTimeout(done,900));
+  mine.reading=false;mine.made='';
+  for(const i of wrong) mine.pockets[i]=null;
+  // After two tries only the sounds she needs are left.
+  if(mine.tries>1) for(const tile of tiles) if(tile.extra) tile.gone=true;
+  mine.message='Now listen for the missing '+(wrong.length>1?'sounds.':'sound.');
+  if(!here()) return;
+  render();main.focus({preventScroll:true});playClip('words',word);
 }
 function bindLesson() {
   const pad=$('#inkpad'), track=$('#blend-track');
@@ -809,7 +869,7 @@ function soundProgress() {
       const s=profile.sounds[c], wait=s.due-now, days=Math.round(wait/DAY);
       return `<li><strong>${c}</strong><span>${s.right} independent · ${s.hinted} with a hint · ${s.wrong} tried again${s.earlier?' · '+s.earlier+' earlier assisted':''} · ${wait<=0?'ready now':wait<DAY/2?'back soon':'back in '+days+(days===1?' day':' days')}</span></li>`;
     }).join('')}</ul>`:'<p>The sounds in her first word will appear here.</p>'}
-    <p>Memory needs two words. A new word comes back after two minutes. She reads the card, turns it, then taps its picture among look-alikes from her album. Only her first tap counts. It earns two stars when it is right with no hints and one star with a hint. A card she misses earns nothing yet. It comes back at the end of the round for one star. When it is right with no hints, each sound in the word that was due rests for one day, then three, seven, fourteen and thirty. A sound hint or a missed sound brings that sound back for practice in two minutes. Earlier assisted totals combine hints and retries from older albums.</p></details>`;
+    <p>Memory needs two words. A new word comes back after two minutes. She reads the card, turns it, then taps its picture among look-alikes from her album. Only her first tap counts. It earns two stars when it is right with no hints and one star with a hint. A card she misses earns nothing yet. It comes back at the end of the round for one star. When it is right with no hints, each sound in the word that was due rests for one day, then three, seven, fourteen and thirty. A sound hint brings that sound back for practice in two minutes. So does a wrong picture, but only for the one sound she has practised least, because a single tap cannot show which part she mixed up. A round of four mixes a word she knows, her latest slip, a different-sounding word and the card that has waited longest. Earlier assisted totals combine hints and retries from older albums.</p></details>`;
 }
 function accountRow() {
   if(!cloud.on) return '<p class="dialog-intro">Progress is saved in this browser. You can take a copy to her other tablet below.</p>';
@@ -848,7 +908,7 @@ function parents() {
     <p>${dueWords(profile).length} ready to revisit. Each warm-up has up to four words.</p>
     ${count()?`<ul>${WORDS.filter(w=>profile.cards[w]).map(w=>{const c=profile.cards[w];return `<li><strong>${w}</strong><span>${c.reviews} ${c.reviews===1?'review':'reviews'} · ${readLabels[c.lastRead] || (c.assisted?'Practised with help':c.reviews?'Read independently':'Discovered')}</span></li>`;}).join('')}</ul>`:
     '<p>Her first discovery will appear here.</p>'}</details>
-    ${stageNeeds()}${letterProgress(profile)}${soundProgress()}
+    ${stageNeeds()}${letterProgress(profile)}${soundProgress()}${packProgress(profile.packs)}
     <fieldset><legend>Move an album</legend><p>Download a copy here, open this Site on the other tablet and import it there. Importing combines the two collections.</p>
     <div class="actions">${action('Download album','export','','secondary')}${action('Import album','import','','secondary')}</div><input type="file" id="file-picker" accept="application/json,.json" hidden></fieldset>
     <p class="credits"><a href="./audio-studio.html">Audio studio</a> · <a href="./assets/audio/CREDITS.txt" target="_blank" rel="noopener">Audio credits</a></p>`, 'Grown-ups');
@@ -915,7 +975,7 @@ function bindScene() {
     }
   });
 }
-function dispatch(act,el) {
+function dispatch(act,el,byKey=false) {
   switch(act) {
     case 'home':case 'album':case 'review':case 'scene':case 'stickers':case 'stories':go(act);break;
     case 'open-book':go('story/'+el.dataset.book);break;
@@ -1018,6 +1078,10 @@ function dispatch(act,el) {
       if(!l) break;
       const target=l.i+(act==='previous-sound'?-1:1);
       if(target<0 || target>l.word.length) break;
+      // Nothing written yet: show how the letter goes. The pad needs a pointer, so a key press may pass.
+      if(act==='next-sound' && !letterReady(profile) && !byKey) {
+        traceDemo();narrate('sound-write');announce(`Write ${l.word[l.i]} first.`);break;
+      }
       if(act==='previous-sound') l.ink[target]=[];
       stopSound();l.i=target;save();render();
       if(l.i===l.word.length) {afterNavigate();narrate('blend-word');}
@@ -1109,6 +1173,40 @@ function dispatch(act,el) {
       }
       break;
     }
+    case 'start-pack':{
+      const words=packRound(profile);if(!words.length) break;
+      pack={words,i:0,earned:0,pending:0};dealPack();go('pack');playClip('words',pack.word);break;
+    }
+    case 'pack-hear':if(pack?.word && !pack.reading) playClip('words',pack.word);break;
+    case 'pack-out':{
+      if(!pack || pack.solved || pack.reading) break;
+      stopSound();pack.pockets[el.dataset.at]=null;render();main.querySelector('.pack-tile:enabled')?.focus({preventScroll:true});break;
+    }
+    case 'pack-tile':{
+      const at=Number(el.dataset.tile), gap=pack?.pockets?.indexOf(null) ?? -1;
+      if(gap<0 || pack.solved || pack.reading || pack.pockets.includes(at)) break;
+      const mine=pack, word=pack.word;
+      pack.pockets[gap]=at;
+      const heard=playClip('letters',pack.tiles[at].id);
+      render();main.querySelector('.pack-tile:enabled')?.focus({preventScroll:true});
+      // She hears the last sound before the satchel is read back.
+      if(!pack.pockets.includes(null)) heard.then(()=>{
+        if(pack===mine && pack.word===word && view==='pack' && !pack.pockets.includes(null) && !pack.reading && !pack.solved) void checkPack();
+      });
+      break;
+    }
+    case 'pack-next':{
+      if(!pack?.solved) break;
+      stopSound();pack.i++;
+      if(pack.i<pack.words.length) {dealPack();render();main.focus({preventScroll:true});playClip('words',pack.word);break;}
+      pack.word='';finishTask(profile);save();
+      const stars=pack.earned;
+      render();main.focus({preventScroll:true});
+      const intro=narrate('round-done');
+      pack.pending=0;
+      if(!celebrate({word:pack.words.at(-1),spell:false,stars,held:true,intro,offerSticker:true})) drawStars();
+      break;
+    }
     case 'start-swap':if(swapPairs(profile).length){newSwap();go('swap');playClip('letters',soundsOf(swap.b)[swap.i]);}break;
     case 'swap-sound':playClip('letters',soundsOf(swap.b)[swap.i]);break;
     case 'swap-read':playClip('words',swap.b);break;
@@ -1140,7 +1238,7 @@ function dispatch(act,el) {
 document.addEventListener('click',e=>{
   const el=e.target.closest('button');if(!el)return;
   if(el.dataset.letter) useSound(el.dataset.letter);
-  else if(el.dataset.act) dispatch(el.dataset.act,el);
+  else if(el.dataset.act) dispatch(el.dataset.act,el,e.detail===0);
 });
 document.addEventListener('pointerdown',e=>{
   const menu=$('.badge-menu[open]');
@@ -1195,10 +1293,10 @@ dismissOnBackdrop(dialog);
 dismissOnBackdrop(stickerPicker);
 // The word her show is about: the find on this page, or the last card of a finished round.
 function pageWord() {
-  return view==='found'?location.hash.split('/')[1]:view==='round' && round?round.words[round.dealt-1]:WORDS.find(w=>profile.cards[w]) || '';
+  return view==='found'?location.hash.split('/')[1]:view==='round' && round?round.words[round.dealt-1]:view==='pack' && pack?pack.words.at(-1):WORDS.find(w=>profile.cards[w]) || '';
 }
 function visibleStars() {
-  return profile.stars-starsHeld-(view==='round' && round?round.pending.size:0);
+  return profile.stars-starsHeld-(view==='round' && round?round.pending.size:view==='pack' && pack?pack.pending:0);
 }
 function memoryStar(id) {
   return `<span class="memory-star" data-pending-star="${id}" role="img" aria-label="One earned star">${icon('star',15)}</span>`;
